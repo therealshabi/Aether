@@ -76,39 +76,39 @@ data class AiUiState(
 class AIViewModel : ViewModel() {
 	private val _uiState = MutableStateFlow(AiUiState())
 	val uiState: StateFlow<AiUiState> = _uiState.asStateFlow()
-
+	
 	private val firebaseAi by lazy {
 		Firebase.ai(backend = GenerativeBackend.googleAI())
 	}
-
+	
 	private var cachedKey: Pair<AiModelOption, QueryLanguage>? = null
 	private var cachedModel: GenerativeModel? = null
 	private var nextTurnId = 1L
-
+	
 	fun onPromptChange(newPrompt: String) {
 		_uiState.update { it.copy(prompt = newPrompt) }
 	}
-
+	
 	fun onModelSelect(model: AiModelOption) {
 		if (_uiState.value.isGenerating) return
 		_uiState.update { it.copy(selectedModel = model) }
 	}
-
+	
 	fun onLanguageSelect(language: QueryLanguage) {
 		if (_uiState.value.isGenerating) return
 		_uiState.update { it.copy(selectedLanguage = language) }
 	}
-
+	
 	fun clearConversation() {
 		if (_uiState.value.isGenerating) return
 		_uiState.update { it.copy(turns = emptyList()) }
 	}
-
+	
 	fun sendPrompt(overridePrompt: String? = null) {
 		val currentState = _uiState.value
 		val currentPrompt = (overridePrompt ?: currentState.prompt).trim()
 		if (currentPrompt.isEmpty() || currentState.isGenerating) return
-
+		
 		val activeModelOption = currentState.selectedModel
 		val activeLanguage = currentState.selectedLanguage
 		val turnId = nextTurnId++
@@ -118,7 +118,7 @@ class AIViewModel : ViewModel() {
 			modelLabel = activeModelOption.shortName,
 			isLoading = true
 		)
-
+		
 		_uiState.update { state ->
 			state.copy(
 				prompt = if (overridePrompt == null) "" else state.prompt,
@@ -126,20 +126,36 @@ class AIViewModel : ViewModel() {
 				isGenerating = true
 			)
 		}
-
+		
 		viewModelScope.launch {
 			try {
 				val model = getGenerativeModel(activeModelOption, activeLanguage)
 				val tokenCount = model.countTokens(currentPrompt).totalTokens
 				updateTurn(turnId) { it.copy(promptTokens = tokenCount) }
+				
+				var replyText = ""
+				var responseTokens: Int? = null
+				model.generateContentStream(currentPrompt).collect { chunkedResponse ->
+					replyText += chunkedResponse.text.orEmpty()
+					
+					chunkedResponse.usageMetadata?.candidatesTokenCount
+						?.takeIf { it > 0 }
+						?.let { responseTokens = it }
 
-				val response = model.generateContent(currentPrompt)
-				val replyText = response.text?.trim()?.takeIf { it.isNotEmpty() }
-				val responseTokens = response.usageMetadata
-					?.candidatesTokenCount
-					?.takeIf { it > 0 }
-					?: replyText?.let { model.countTokens(it).totalTokens }
-				if (replyText == null) {
+					if (replyText.isNotBlank()) {
+						updateTurn(turnId) {
+							it.copy(
+								isLoading = false,
+								reply = replyText,
+								responseTokens = responseTokens,
+								errorMessage = null
+							)
+						}
+					}
+				}
+
+				val finalReply = replyText.trim().takeIf { it.isNotEmpty() }
+				if (finalReply == null) {
 					updateTurn(turnId) {
 						it.copy(
 							isLoading = false,
@@ -148,11 +164,14 @@ class AIViewModel : ViewModel() {
 						)
 					}
 				} else {
+					val countedResponseTokens = responseTokens
+						?: model.countTokens(finalReply).totalTokens
 					updateTurn(turnId) {
 						it.copy(
 							isLoading = false,
-							reply = replyText,
-							responseTokens = responseTokens
+							reply = finalReply,
+							responseTokens = countedResponseTokens,
+							errorMessage = null
 						)
 					}
 				}
@@ -171,7 +190,7 @@ class AIViewModel : ViewModel() {
 			}
 		}
 	}
-
+	
 	private fun getGenerativeModel(
 		modelOption: AiModelOption,
 		language: QueryLanguage
@@ -180,17 +199,17 @@ class AIViewModel : ViewModel() {
 		cachedModel?.let { existing ->
 			if (cachedKey == key) return existing
 		}
-
+		
 		val instruction = when (language) {
 			QueryLanguage.AUTO -> null
 			else -> content {
 				text(
 					"The user has selected ${language.displayName} as their query and response language. " +
-						"Understand the user's query accurately and respond clearly in ${language.displayName}."
+							"Understand the user's query accurately and respond clearly in ${language.displayName}."
 				)
 			}
 		}
-
+		
 		val created = firebaseAi.generativeModel(
 			modelName = modelOption.modelId,
 			systemInstruction = instruction
@@ -199,7 +218,7 @@ class AIViewModel : ViewModel() {
 		cachedModel = created
 		return created
 	}
-
+	
 	private fun updateTurn(turnId: Long, transform: (ChatTurn) -> ChatTurn) {
 		_uiState.update { state ->
 			state.copy(
