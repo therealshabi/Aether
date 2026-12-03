@@ -1,0 +1,205 @@
+package com.technolifestyle.ai
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.google.firebase.Firebase
+import com.google.firebase.ai.GenerativeModel
+import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.GenerativeBackend
+import com.google.firebase.ai.type.content
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+enum class AiModelOption(
+	val modelId: String,
+	val displayName: String,
+	val shortName: String,
+	val description: String
+) {
+	GEMINI_3_5_FLASH_LITE(
+		modelId = "gemini-3.5-flash-lite",
+		displayName = "Gemini 3.5 Flash-Lite",
+		shortName = "3.5 Flash-Lite",
+		description = "Fast & lightweight (Recommended)"
+	),
+	GEMINI_3_8_FLASH(
+		modelId = "gemini-3.8-flash",
+		displayName = "Gemini 3.8 Flash",
+		shortName = "3.8 Flash",
+		description = "Latest balanced Flash model"
+	),
+	GEMINI_3_1_PRO(
+		modelId = "gemini-3.1-pro-preview",
+		displayName = "Gemini 3.1 Pro",
+		shortName = "3.1 Pro",
+		description = "Deep reasoning & complex coding"
+	)
+}
+
+enum class QueryLanguage(
+	val displayName: String,
+	val shortCode: String
+) {
+	AUTO("Auto", "AUTO"),
+	ENGLISH("English", "EN"),
+	HINDI("Hindi", "HI"),
+	SPANISH("Spanish", "ES"),
+	FRENCH("French", "FR"),
+	GERMAN("German", "DE"),
+	JAPANESE("Japanese", "JA"),
+	ARABIC("Arabic", "AR")
+}
+
+data class ChatTurn(
+	val id: Long,
+	val prompt: String,
+	val modelLabel: String = AiModelOption.GEMINI_3_5_FLASH_LITE.shortName,
+	val promptTokens: Int? = null,
+	val reply: String? = null,
+	val isLoading: Boolean = false,
+	val errorMessage: String? = null
+)
+
+data class AiUiState(
+	val prompt: String = "",
+	val turns: List<ChatTurn> = emptyList(),
+	val selectedModel: AiModelOption = AiModelOption.GEMINI_3_5_FLASH_LITE,
+	val selectedLanguage: QueryLanguage = QueryLanguage.AUTO,
+	val isGenerating: Boolean = false
+)
+
+class AIViewModel : ViewModel() {
+	private val _uiState = MutableStateFlow(AiUiState())
+	val uiState: StateFlow<AiUiState> = _uiState.asStateFlow()
+
+	private val firebaseAi by lazy {
+		Firebase.ai(backend = GenerativeBackend.googleAI())
+	}
+
+	private var cachedKey: Pair<AiModelOption, QueryLanguage>? = null
+	private var cachedModel: GenerativeModel? = null
+	private var nextTurnId = 1L
+
+	fun onPromptChange(newPrompt: String) {
+		_uiState.update { it.copy(prompt = newPrompt) }
+	}
+
+	fun onModelSelect(model: AiModelOption) {
+		if (_uiState.value.isGenerating) return
+		_uiState.update { it.copy(selectedModel = model) }
+	}
+
+	fun onLanguageSelect(language: QueryLanguage) {
+		if (_uiState.value.isGenerating) return
+		_uiState.update { it.copy(selectedLanguage = language) }
+	}
+
+	fun clearConversation() {
+		if (_uiState.value.isGenerating) return
+		_uiState.update { it.copy(turns = emptyList()) }
+	}
+
+	fun sendPrompt(overridePrompt: String? = null) {
+		val currentState = _uiState.value
+		val currentPrompt = (overridePrompt ?: currentState.prompt).trim()
+		if (currentPrompt.isEmpty() || currentState.isGenerating) return
+
+		val activeModelOption = currentState.selectedModel
+		val activeLanguage = currentState.selectedLanguage
+		val turnId = nextTurnId++
+		val pendingTurn = ChatTurn(
+			id = turnId,
+			prompt = currentPrompt,
+			modelLabel = activeModelOption.shortName,
+			isLoading = true
+		)
+
+		_uiState.update { state ->
+			state.copy(
+				prompt = if (overridePrompt == null) "" else state.prompt,
+				turns = state.turns + pendingTurn,
+				isGenerating = true
+			)
+		}
+
+		viewModelScope.launch {
+			try {
+				val model = getGenerativeModel(activeModelOption, activeLanguage)
+				val tokenCount = model.countTokens(currentPrompt).totalTokens
+				updateTurn(turnId) { it.copy(promptTokens = tokenCount) }
+
+				val response = model.generateContent(currentPrompt)
+				val replyText = response.text?.trim()
+				if (replyText.isNullOrEmpty()) {
+					updateTurn(turnId) {
+						it.copy(
+							isLoading = false,
+							errorMessage = "Aether received an empty response."
+						)
+					}
+				} else {
+					updateTurn(turnId) {
+						it.copy(
+							isLoading = false,
+							reply = replyText
+						)
+					}
+				}
+			} catch (e: CancellationException) {
+				throw e
+			} catch (e: Exception) {
+				updateTurn(turnId) {
+					it.copy(
+						isLoading = false,
+						errorMessage = e.localizedMessage
+							?: "Something went wrong while generating a response."
+					)
+				}
+			} finally {
+				_uiState.update { it.copy(isGenerating = false) }
+			}
+		}
+	}
+
+	private fun getGenerativeModel(
+		modelOption: AiModelOption,
+		language: QueryLanguage
+	): GenerativeModel {
+		val key = modelOption to language
+		cachedModel?.let { existing ->
+			if (cachedKey == key) return existing
+		}
+
+		val instruction = when (language) {
+			QueryLanguage.AUTO -> null
+			else -> content {
+				text(
+					"The user has selected ${language.displayName} as their query and response language. " +
+						"Understand the user's query accurately and respond clearly in ${language.displayName}."
+				)
+			}
+		}
+
+		val created = firebaseAi.generativeModel(
+			modelName = modelOption.modelId,
+			systemInstruction = instruction
+		)
+		cachedKey = key
+		cachedModel = created
+		return created
+	}
+
+	private fun updateTurn(turnId: Long, transform: (ChatTurn) -> ChatTurn) {
+		_uiState.update { state ->
+			state.copy(
+				turns = state.turns.map { turn ->
+					if (turn.id == turnId) transform(turn) else turn
+				}
+			)
+		}
+	}
+}
