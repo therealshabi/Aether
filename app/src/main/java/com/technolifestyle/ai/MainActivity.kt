@@ -46,6 +46,7 @@ class MainActivity : ComponentActivity() {
 						onLanguageSelect = viewModel::onLanguageSelect,
 						onPromptChange = viewModel::onPromptChange,
 						onSendClick = viewModel::sendPrompt,
+						onCancel = viewModel::cancelStreaming,
 						onClearChat = viewModel::clearConversation,
 						contentPadding = innerPadding
 					)

@@ -1,5 +1,6 @@
 package com.technolifestyle.ai
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.Firebase
@@ -8,11 +9,15 @@ import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.content
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.time.Duration
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 enum class AiModelOption(
 	val modelId: String,
@@ -61,6 +66,8 @@ data class ChatTurn(
 	val promptTokens: Int? = null,
 	val responseTokens: Int? = null,
 	val reply: String? = null,
+	val timeToFirstToken: Duration? = null,
+	val totalTime: Duration? = null,
 	val isLoading: Boolean = false,
 	val errorMessage: String? = null
 )
@@ -84,6 +91,11 @@ class AIViewModel : ViewModel() {
 	private var cachedKey: Pair<AiModelOption, QueryLanguage>? = null
 	private var cachedModel: GenerativeModel? = null
 	private var nextTurnId = 1L
+	private var streamJob: Job? = null
+
+	fun cancelStreaming() {
+		streamJob?.cancel()
+	}
 	
 	fun onPromptChange(newPrompt: String) {
 		_uiState.update { it.copy(prompt = newPrompt) }
@@ -127,17 +139,24 @@ class AIViewModel : ViewModel() {
 			)
 		}
 		
-		viewModelScope.launch {
+		streamJob = viewModelScope.launch {
+			var ttft: Duration? = null
+			var streamStart: TimeMark? = null
+			
 			try {
 				val model = getGenerativeModel(activeModelOption, activeLanguage)
 				val tokenCount = model.countTokens(currentPrompt).totalTokens
 				updateTurn(turnId) { it.copy(promptTokens = tokenCount) }
-				
+
+				val start = TimeSource.Monotonic.markNow()
+				streamStart = start
+
 				var replyText = ""
 				var responseTokens: Int? = null
 				model.generateContentStream(currentPrompt).collect { chunkedResponse ->
+					if (ttft == null) ttft = start.elapsedNow()
 					replyText += chunkedResponse.text.orEmpty()
-					
+
 					chunkedResponse.usageMetadata?.candidatesTokenCount
 						?.takeIf { it > 0 }
 						?.let { responseTokens = it }
@@ -148,11 +167,15 @@ class AIViewModel : ViewModel() {
 								isLoading = false,
 								reply = replyText,
 								responseTokens = responseTokens,
+								timeToFirstToken = ttft,
 								errorMessage = null
 							)
 						}
 					}
 				}
+
+				val total = start.elapsedNow()
+				Log.d("AetherStream", "ttft=$ttft total=$total")
 
 				val finalReply = replyText.trim().takeIf { it.isNotEmpty() }
 				if (finalReply == null) {
@@ -160,6 +183,8 @@ class AIViewModel : ViewModel() {
 						it.copy(
 							isLoading = false,
 							responseTokens = responseTokens,
+							timeToFirstToken = ttft,
+							totalTime = total,
 							errorMessage = "Aether received an empty response."
 						)
 					}
@@ -171,11 +196,21 @@ class AIViewModel : ViewModel() {
 							isLoading = false,
 							reply = finalReply,
 							responseTokens = countedResponseTokens,
+							timeToFirstToken = ttft,
+							totalTime = total,
 							errorMessage = null
 						)
 					}
 				}
 			} catch (e: CancellationException) {
+				updateTurn(turnId) { turn ->
+					turn.copy(
+						isLoading = false,
+						timeToFirstToken = ttft,
+						totalTime = streamStart?.elapsedNow(),
+						errorMessage = if (turn.reply.isNullOrBlank()) "Reply stopped." else null
+					)
+				}
 				throw e
 			} catch (e: Exception) {
 				updateTurn(turnId) {
@@ -186,6 +221,7 @@ class AIViewModel : ViewModel() {
 					)
 				}
 			} finally {
+				streamJob = null
 				_uiState.update { it.copy(isGenerating = false) }
 			}
 		}

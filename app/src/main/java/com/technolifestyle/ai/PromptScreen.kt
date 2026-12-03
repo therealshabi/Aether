@@ -36,7 +36,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -76,8 +75,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.technolifestyle.ai.ui.theme.AITheme
 import com.technolifestyle.ai.ui.theme.LocalAiColors
+import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -97,6 +98,7 @@ fun PromptScreen(
 	onLanguageSelect: (QueryLanguage) -> Unit,
 	onPromptChange: (String) -> Unit,
 	onSendClick: (String?) -> Unit,
+	onCancel: () -> Unit,
 	onClearChat: () -> Unit,
 	modifier: Modifier = Modifier,
 	contentPadding: PaddingValues = PaddingValues(0.dp)
@@ -177,7 +179,8 @@ fun PromptScreen(
 				onSend = {
 					focusManager.clearFocus()
 					onSendClick(null)
-				}
+				},
+				onCancel = onCancel
 			)
 		}
 	}
@@ -699,6 +702,13 @@ private fun AetherResponseCard(turn: ChatTurn) {
 							color = MaterialTheme.colorScheme.onSurface
 						)
 					}
+					streamTimingLabel(turn.timeToFirstToken, turn.totalTime)?.let { label ->
+						Text(
+							text = label,
+							style = MaterialTheme.typography.labelSmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant
+						)
+					}
 				}
 			}
 		}
@@ -731,7 +741,8 @@ private fun ComposerBar(
 	selectedLanguage: QueryLanguage,
 	onLanguageSelect: (QueryLanguage) -> Unit,
 	onPromptChange: (String) -> Unit,
-	onSend: () -> Unit
+	onSend: () -> Unit,
+	onCancel: () -> Unit
 ) {
 	val aiColors = LocalAiColors.current
 	val canSend = prompt.isNotBlank() && !isGenerating
@@ -795,20 +806,23 @@ private fun ComposerBar(
 						.size(42.dp)
 						.clip(CircleShape)
 						.background(
-							if (canSend) {
+							if (canSend || isGenerating) {
 								MaterialTheme.colorScheme.primary
 							} else {
 								MaterialTheme.colorScheme.surfaceVariant
 							}
 						)
-						.clickable(enabled = canSend, role = Role.Button, onClick = onSend),
+						.clickable(
+							enabled = canSend || isGenerating,
+							role = Role.Button,
+							onClick = { if (isGenerating) onCancel() else onSend() }
+						),
 					contentAlignment = Alignment.Center
 				) {
 					if (isGenerating) {
-						CircularProgressIndicator(
-							modifier = Modifier.size(18.dp),
-							strokeWidth = 2.dp,
-							color = MaterialTheme.colorScheme.primary
+						StopGlyph(
+							tint = MaterialTheme.colorScheme.onPrimary,
+							modifier = Modifier.size(14.dp)
 						)
 					} else {
 						UpArrowGlyph(
@@ -1051,6 +1065,25 @@ private fun SubtleThinkingDots() {
 	}
 }
 
+private fun streamTimingLabel(ttft: Duration?, total: Duration?): String? {
+	if (ttft == null || total == null) return null
+	val seconds = total.inWholeMilliseconds / 1000.0
+	return "TTFT: ${ttft.inWholeMilliseconds} ms · Total: ${"%.1f".format(Locale.US, seconds)} s"
+}
+
+@Composable
+private fun StopGlyph(
+	tint: Color,
+	modifier: Modifier = Modifier
+) {
+	Canvas(modifier = modifier) {
+		drawRoundRect(
+			color = tint,
+			cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx(), 3.dp.toPx())
+		)
+	}
+}
+
 @Composable
 private fun UpArrowGlyph(
 	tint: Color,
@@ -1210,6 +1243,7 @@ private fun PromptScreenDarkChatPreview() {
 			onLanguageSelect = {},
 			onPromptChange = {},
 			onSendClick = {},
+			onCancel = {},
 			onClearChat = {}
 		)
 	}
@@ -1238,6 +1272,7 @@ private fun PromptScreenLightChatPreview() {
 			onLanguageSelect = {},
 			onPromptChange = {},
 			onSendClick = {},
+			onCancel = {},
 			onClearChat = {}
 		)
 	}
@@ -1255,6 +1290,7 @@ private fun PromptScreenWelcomeDarkPreview() {
 			onLanguageSelect = {},
 			onPromptChange = {},
 			onSendClick = {},
+			onCancel = {},
 			onClearChat = {}
 		)
 	}
@@ -1280,6 +1316,7 @@ private fun PromptScreenErrorDarkPreview() {
 			onLanguageSelect = {},
 			onPromptChange = {},
 			onSendClick = {},
+			onCancel = {},
 			onClearChat = {}
 		)
 	}
