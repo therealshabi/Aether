@@ -464,7 +464,7 @@ private fun WelcomeHero(
 				textAlign = TextAlign.Center
 			)
 			Text(
-				text = "Ask a question or pick a prompt below. Prompt tokens are counted automatically before each reply.",
+				text = "Ask a question or pick a prompt below. Request and response tokens are counted for each reply.",
 				style = MaterialTheme.typography.bodyMedium,
 				color = MaterialTheme.colorScheme.onSurfaceVariant,
 				textAlign = TextAlign.Center,
@@ -614,46 +614,49 @@ private fun AetherResponseCard(turn: ChatTurn) {
 					)
 				}
 
-				Row(
-					verticalAlignment = Alignment.CenterVertically,
-					horizontalArrangement = Arrangement.spacedBy(8.dp)
-				) {
-					if (turn.promptTokens != null) {
-						Surface(
-							shape = RoundedCornerShape(8.dp),
-							color = MaterialTheme.colorScheme.secondaryContainer,
-							contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-						) {
-							Text(
-								text = "${turn.promptTokens} tokens",
-								style = MaterialTheme.typography.labelSmall,
-								modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-							)
-						}
-					}
-
-					if (turn.reply != null) {
-						Surface(
-							shape = RoundedCornerShape(8.dp),
-							color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-							modifier = Modifier
-								.clip(RoundedCornerShape(8.dp))
-								.clickable(role = Role.Button) {
-									coroutineScope.launch {
-										clipboard.setClipEntry(
-											ClipEntry(ClipData.newPlainText("Aether Reply", turn.reply))
-										)
-										copied = true
-									}
+				if (turn.reply != null) {
+					Surface(
+						shape = RoundedCornerShape(8.dp),
+						color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+						modifier = Modifier
+							.clip(RoundedCornerShape(8.dp))
+							.clickable(role = Role.Button) {
+								coroutineScope.launch {
+									clipboard.setClipEntry(
+										ClipEntry(ClipData.newPlainText("Aether Reply", turn.reply))
+									)
+									copied = true
 								}
-						) {
-							Text(
-								text = if (copied) "Copied" else "Copy",
-								style = MaterialTheme.typography.labelSmall,
-								color = if (copied) aiColors.statusOnline else MaterialTheme.colorScheme.onSurfaceVariant,
-								modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-							)
-						}
+							}
+					) {
+						Text(
+							text = if (copied) "Copied" else "Copy",
+							style = MaterialTheme.typography.labelSmall,
+							color = if (copied) aiColors.statusOnline else MaterialTheme.colorScheme.onSurfaceVariant,
+							modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+						)
+					}
+				}
+			}
+
+			if (turn.promptTokens != null || turn.responseTokens != null) {
+				Row(
+					horizontalArrangement = Arrangement.spacedBy(6.dp),
+					verticalAlignment = Alignment.CenterVertically
+				) {
+					turn.promptTokens?.let { count ->
+						TokenCountChip(
+							text = "$count request",
+							containerColor = MaterialTheme.colorScheme.secondaryContainer,
+							contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+						)
+					}
+					turn.responseTokens?.let { count ->
+						TokenCountChip(
+							text = "$count response",
+							containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+							contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+						)
 					}
 				}
 			}
@@ -670,7 +673,7 @@ private fun AetherResponseCard(turn: ChatTurn) {
 							text = if (turn.promptTokens != null) {
 								"Generating reply…"
 							} else {
-								"Counting prompt tokens…"
+								"Counting request tokens…"
 							},
 							style = MaterialTheme.typography.bodyMedium,
 							color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -699,6 +702,25 @@ private fun AetherResponseCard(turn: ChatTurn) {
 				}
 			}
 		}
+	}
+}
+
+@Composable
+private fun TokenCountChip(
+	text: String,
+	containerColor: Color,
+	contentColor: Color
+) {
+	Surface(
+		shape = RoundedCornerShape(8.dp),
+		color = containerColor,
+		contentColor = contentColor
+	) {
+		Text(
+			text = text,
+			style = MaterialTheme.typography.labelSmall,
+			modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+		)
 	}
 }
 
@@ -1167,6 +1189,7 @@ private fun PromptScreenDarkChatPreview() {
 						prompt = "Explain what a token is in one sentence.",
 						modelLabel = "3.5 Flash-Lite",
 						promptTokens = 10,
+						responseTokens = 28,
 						reply = "A token is a small chunk of text—such as a word or part of a word—that a language model processes as a single unit."
 					),
 					ChatTurn(
@@ -1204,6 +1227,7 @@ private fun PromptScreenLightChatPreview() {
 						id = 1L,
 						prompt = "Explain what a token is in one sentence.",
 						promptTokens = 10,
+						responseTokens = 28,
 						reply = "A token is a small chunk of text—such as a word or part of a word—that a language model processes as a single unit."
 					)
 				)

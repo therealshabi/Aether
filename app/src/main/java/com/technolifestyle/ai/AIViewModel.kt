@@ -59,6 +59,7 @@ data class ChatTurn(
 	val prompt: String,
 	val modelLabel: String = AiModelOption.GEMINI_3_5_FLASH_LITE.shortName,
 	val promptTokens: Int? = null,
+	val responseTokens: Int? = null,
 	val reply: String? = null,
 	val isLoading: Boolean = false,
 	val errorMessage: String? = null
@@ -133,11 +134,16 @@ class AIViewModel : ViewModel() {
 				updateTurn(turnId) { it.copy(promptTokens = tokenCount) }
 
 				val response = model.generateContent(currentPrompt)
-				val replyText = response.text?.trim()
-				if (replyText.isNullOrEmpty()) {
+				val replyText = response.text?.trim()?.takeIf { it.isNotEmpty() }
+				val responseTokens = response.usageMetadata
+					?.candidatesTokenCount
+					?.takeIf { it > 0 }
+					?: replyText?.let { model.countTokens(it).totalTokens }
+				if (replyText == null) {
 					updateTurn(turnId) {
 						it.copy(
 							isLoading = false,
+							responseTokens = responseTokens,
 							errorMessage = "Aether received an empty response."
 						)
 					}
@@ -145,7 +151,8 @@ class AIViewModel : ViewModel() {
 					updateTurn(turnId) {
 						it.copy(
 							isLoading = false,
-							reply = replyText
+							reply = replyText,
+							responseTokens = responseTokens
 						)
 					}
 				}
