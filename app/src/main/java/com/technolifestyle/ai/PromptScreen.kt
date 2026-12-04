@@ -375,7 +375,7 @@ private fun ClearChatButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun ThemeToggleButton(
+internal fun ThemeToggleButton(
 	isDarkTheme: Boolean,
 	onClick: () -> Unit
 ) {
