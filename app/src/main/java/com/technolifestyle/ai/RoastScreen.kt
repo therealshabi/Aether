@@ -5,8 +5,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Picture
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -33,7 +31,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -121,7 +118,38 @@ fun RoastScreen(
 			border = BorderStroke(1.dp, aiColors.cardBorder),
 			modifier = Modifier.fillMaxWidth()
 		) {
-			BasicTextField(
+			Column {
+				Row(
+					modifier = Modifier
+						.fillMaxWidth()
+						.padding(start = 14.dp, top = 8.dp, end = 8.dp),
+					horizontalArrangement = Arrangement.SpaceBetween,
+					verticalAlignment = Alignment.CenterVertically
+				) {
+					Text(
+						text = "Kotlin",
+						style = MaterialTheme.typography.labelMedium,
+						color = MaterialTheme.colorScheme.onSurfaceVariant
+					)
+					val canClear = uiState.code.isNotEmpty() && !uiState.isRoasting
+					Text(
+						text = "Clear",
+						modifier = Modifier
+							.clip(RoundedCornerShape(8.dp))
+							.clickable(enabled = canClear, role = Role.Button) {
+								onCodeChange("")
+							}
+							.padding(horizontal = 8.dp, vertical = 6.dp),
+						style = MaterialTheme.typography.labelLarge,
+						fontWeight = FontWeight.SemiBold,
+						color = if (canClear) {
+							aiColors.accent
+						} else {
+							MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+						}
+					)
+				}
+				BasicTextField(
 				value = uiState.code,
 				onValueChange = onCodeChange,
 				modifier = Modifier
@@ -155,6 +183,7 @@ fun RoastScreen(
 					}
 				}
 			)
+			}
 		}
 
 		if (uiState.isRoasting) {
@@ -360,6 +389,10 @@ private fun RoastCard(
 ) {
 	val lines = code.lines()
 	val shownCode = lines.take(6).joinToString("\n") + if (lines.size > 6) "\n…" else ""
+	val shownFix = parsed.fix?.let { fix ->
+		val fixLines = fix.lines()
+		fixLines.take(5).joinToString("\n") + if (fixLines.size > 5) "\n…" else ""
+	}
 
 	val accent = parsed.score?.let { scoreColor(it.coerceIn(0, 10)) } ?: ScoreRed
 
@@ -447,7 +480,7 @@ private fun RoastCard(
 		}
 
 		if (parsed.hasStructure) {
-			parsed.fix?.let { fix ->
+			shownFix?.let { fix ->
 				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
 					Text(
 						text = "FINE. THE FIX",
@@ -550,13 +583,7 @@ private class KotlinHighlightTransformation(
 
 @Composable
 private fun ScoreStamp(score: Int) {
-	val animated = remember { Animatable(0f) }
 	val color = scoreColor(score)
-	LaunchedEffect(score) {
-		animated.snapTo(0f)
-		animated.animateTo(score.toFloat(), tween(durationMillis = 900))
-	}
-	val shown = animated.value.roundToInt()
 	Column(
 		modifier = Modifier
 			.clip(RoundedCornerShape(18.dp))
@@ -565,7 +592,7 @@ private fun ScoreStamp(score: Int) {
 		horizontalAlignment = Alignment.CenterHorizontally
 	) {
 		Text(
-			text = shown.toString(),
+			text = score.toString(),
 			style = TextStyle(
 				fontSize = 40.sp,
 				lineHeight = 40.sp,
