@@ -1,4 +1,4 @@
-package com.technolifestyle.ai
+package com.technolifestyle.ai.roast
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString

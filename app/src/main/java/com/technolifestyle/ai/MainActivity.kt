@@ -21,6 +21,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.technolifestyle.ai.chat.AIViewModel
+import com.technolifestyle.ai.chat.PromptScreen
+import com.technolifestyle.ai.home.AppDestination
+import com.technolifestyle.ai.home.DestinationBar
+import com.technolifestyle.ai.home.HomeScreen
+import com.technolifestyle.ai.home.HomeTools
+import com.technolifestyle.ai.roast.RoastScreen
+import com.technolifestyle.ai.roast.RoastViewModel
+import com.technolifestyle.ai.sampling.SamplingPlaygroundScreen
+import com.technolifestyle.ai.sampling.SamplingPlaygroundViewModel
 import com.technolifestyle.ai.ui.theme.AITheme
 
 class MainActivity : ComponentActivity() {

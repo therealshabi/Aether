@@ -1,4 +1,4 @@
-package com.technolifestyle.ai
+package com.technolifestyle.ai.roast
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope

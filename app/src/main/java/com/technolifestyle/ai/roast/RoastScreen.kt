@@ -1,4 +1,4 @@
-package com.technolifestyle.ai
+package com.technolifestyle.ai.roast
 
 import android.content.ClipData
 import android.content.Intent

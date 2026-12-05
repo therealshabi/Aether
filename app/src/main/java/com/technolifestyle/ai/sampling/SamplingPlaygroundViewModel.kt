@@ -1,4 +1,4 @@
-package com.technolifestyle.ai
+package com.technolifestyle.ai.sampling
 
 import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.flow.MutableStateFlow

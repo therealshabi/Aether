@@ -1,4 +1,4 @@
-package com.technolifestyle.ai
+package com.technolifestyle.ai.chat
 
 import android.content.ClipData
 import androidx.compose.animation.AnimatedVisibility

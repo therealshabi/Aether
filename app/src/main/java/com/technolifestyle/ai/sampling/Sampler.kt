@@ -1,4 +1,4 @@
-package com.technolifestyle.ai
+package com.technolifestyle.ai.sampling
 
 import kotlin.math.exp
 import kotlin.random.Random

@@ -1,4 +1,4 @@
-package com.technolifestyle.ai
+package com.technolifestyle.ai.sampling
 
 import org.junit.Assert.assertEquals
 import org.junit.Test

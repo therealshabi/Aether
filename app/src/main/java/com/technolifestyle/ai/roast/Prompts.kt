@@ -1,4 +1,4 @@
-package com.technolifestyle.ai
+package com.technolifestyle.ai.roast
 
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
