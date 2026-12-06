@@ -2,8 +2,10 @@ package com.technolifestyle.ai.interview
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.firebase.ai.type.content
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,6 +21,10 @@ class InterviewViewModel : ViewModel() {
 	private var completedAnswers = 0
 	private var request: Job? = null
 	private var retryAction: (() -> Unit)? = null
+	private var listenLimit: Job? = null
+	private var transcribeJob: Job? = null
+	private val capture = SpeechCapture()
+	private val speech by lazy { speechModel() }
 
 	fun onTopic(topic: String) {
 		if (_uiState.value.isWaiting || _uiState.value.step != InterviewStep.Setup) return
@@ -31,8 +37,9 @@ class InterviewViewModel : ViewModel() {
 	}
 
 	fun onDraftChange(draft: String) {
-		if (_uiState.value.isWaiting) return
-		_uiState.update { it.copy(draft = draft, errorMessage = null) }
+		val state = _uiState.value
+		if (state.isWaiting || state.isTranscribing) return
+		_uiState.update { it.copy(draft = draft, errorMessage = null, dictateError = null) }
 	}
 
 	fun start() {
@@ -78,8 +85,86 @@ class InterviewViewModel : ViewModel() {
 		retryAction?.invoke()
 	}
 
+	fun beginDictation() {
+		val state = _uiState.value
+		if (state.step != InterviewStep.Session) return
+		if (state.isWaiting || state.isTranscribing || state.isListening) return
+		try {
+			capture.start()
+		} catch (_: Exception) {
+			_uiState.update { it.copy(dictateError = "The microphone is unavailable.") }
+			return
+		}
+		_uiState.update { it.copy(isListening = true, dictateError = null) }
+		listenLimit?.cancel()
+		listenLimit = viewModelScope.launch {
+			delay(120_000)
+			finishDictation()
+		}
+	}
+
+	fun finishDictation() {
+		if (!_uiState.value.isListening) return
+		listenLimit?.cancel()
+		val audio = try {
+			capture.stop()
+		} catch (_: Exception) {
+			null
+		}
+		if (audio == null || audio.size < 44 + 16_000) {
+			_uiState.update {
+				it.copy(
+					isListening = false,
+					isTranscribing = false,
+					dictateError = "That was too short. Try again."
+				)
+			}
+			return
+		}
+		_uiState.update { it.copy(isListening = false, isTranscribing = true, dictateError = null) }
+		transcribeJob?.cancel()
+		transcribeJob = viewModelScope.launch {
+			try {
+				val reply = speech.generateContent(
+					content {
+						inlineData(audio, "audio/wav")
+						text("Transcribe this spoken answer.")
+					}
+				)
+				val spoken = reply.text.orEmpty().trim().trim('"', '“', '”')
+				if (spoken.isEmpty()) {
+					_uiState.update {
+						it.copy(
+							isTranscribing = false,
+							dictateError = "I couldn't make out that answer."
+						)
+					}
+					return@launch
+				}
+				_uiState.update { current ->
+					val existing = current.draft
+					val combined = if (existing.isBlank()) spoken else "${existing.trimEnd()} $spoken"
+					current.addRequest(reply.usage()).copy(
+						draft = combined,
+						isTranscribing = false,
+						dictateError = null
+					)
+				}
+			} catch (error: CancellationException) {
+				throw error
+			} catch (error: Exception) {
+				_uiState.update {
+					it.copy(isTranscribing = false, dictateError = error.interviewFailure())
+				}
+			}
+		}
+	}
+
 	fun newInterview() {
 		request?.cancel()
+		listenLimit?.cancel()
+		transcribeJob?.cancel()
+		capture.release()
 		retryAction = null
 		interview = null
 		completedAnswers = 0
@@ -203,6 +288,12 @@ class InterviewViewModel : ViewModel() {
 		}
 	}
 
+	override fun onCleared() {
+		listenLimit?.cancel()
+		transcribeJob?.cancel()
+		capture.release()
+		super.onCleared()
+	}
 }
 
 private fun inputTokenLabel(input: Int): String =

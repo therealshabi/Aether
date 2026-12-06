@@ -8,6 +8,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -57,8 +61,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -171,6 +180,8 @@ fun InterviewRoute(
 	onStart: () -> Unit,
 	onDraftChange: (String) -> Unit,
 	onSubmit: () -> Unit,
+	onBeginDictation: () -> Unit,
+	onFinishDictation: () -> Unit,
 	onRetry: () -> Unit,
 	onNewInterview: () -> Unit,
 	showResumeChoice: Boolean,
@@ -200,6 +211,8 @@ fun InterviewRoute(
 				state = uiState,
 				onDraftChange = onDraftChange,
 				onSend = onSubmit,
+				onBeginDictation = onBeginDictation,
+				onFinishDictation = onFinishDictation,
 				onRetry = onRetry,
 				onRestart = onNewInterview,
 				modifier = modifier
@@ -317,6 +330,8 @@ private fun SessionScreen(
 	state: InterviewUiState,
 	onDraftChange: (String) -> Unit,
 	onSend: () -> Unit,
+	onBeginDictation: () -> Unit,
+	onFinishDictation: () -> Unit,
 	onRetry: () -> Unit,
 	onRestart: () -> Unit,
 	modifier: Modifier = Modifier
@@ -390,8 +405,21 @@ private fun SessionScreen(
 		}
 		AnswerBar(
 			draft = state.draft,
-			canSend = state.draft.isNotBlank() && !state.isWaiting,
+			canSend = state.draft.isNotBlank() &&
+				!state.isWaiting &&
+				!state.isListening &&
+				!state.isTranscribing,
+			canDictate = !state.isWaiting && !state.isTranscribing,
+			isListening = state.isListening,
+			status = when {
+				state.isListening -> "Listening… tap the mic when you finish"
+				state.isTranscribing -> "Writing what you said…"
+				else -> state.dictateError
+			},
+			statusIsError = state.dictateError != null && !state.isListening && !state.isTranscribing,
 			onDraftChange = onDraftChange,
+			onBeginDictation = onBeginDictation,
+			onFinishDictation = onFinishDictation,
 			onSend = onSend
 		)
 	}
@@ -566,50 +594,103 @@ private fun ResumeScreen(
 private fun AnswerBar(
 	draft: String,
 	canSend: Boolean,
+	canDictate: Boolean,
+	isListening: Boolean,
+	status: String?,
+	statusIsError: Boolean,
 	onDraftChange: (String) -> Unit,
+	onBeginDictation: () -> Unit,
+	onFinishDictation: () -> Unit,
 	onSend: () -> Unit
 ) {
 	val colors = LocalNotebook.current
+	val context = LocalContext.current
 	val focusManager = LocalFocusManager.current
 	val keyboard = LocalSoftwareKeyboardController.current
-	Row(
+	var permissionNote by remember { mutableStateOf<String?>(null) }
+	val permissionLauncher = rememberLauncherForActivityResult(
+		ActivityResultContracts.RequestPermission()
+	) { granted ->
+		if (granted) {
+			permissionNote = null
+			onBeginDictation()
+		} else {
+			permissionNote = "Microphone permission is needed to dictate an answer."
+		}
+	}
+	val note = permissionNote ?: status
+	Column(
 		modifier = Modifier
 			.fillMaxWidth()
 			.padding(horizontal = 12.dp, vertical = 8.dp),
-		horizontalArrangement = Arrangement.spacedBy(8.dp),
-		verticalAlignment = Alignment.Bottom
+		verticalArrangement = Arrangement.spacedBy(8.dp)
 	) {
-		OutlinedTextField(
-			value = draft,
-			onValueChange = onDraftChange,
-			modifier = Modifier.weight(1f),
-			textStyle = bodyStyle(colors.text),
-			placeholder = { Text(text = "Your answer", style = bodyStyle(colors.muted)) },
-			minLines = 1,
-			maxLines = 5,
-			shape = RoundedCornerShape(24.dp),
-			colors = OutlinedTextFieldDefaults.colors(
-				focusedTextColor = colors.text,
-				unfocusedTextColor = colors.text,
-				focusedBorderColor = colors.primary,
-				unfocusedBorderColor = colors.border,
-				cursorColor = colors.primary,
-				focusedContainerColor = colors.card,
-				unfocusedContainerColor = colors.card
-			)
-		)
-		ComposerIcon(
-			description = "Send",
-			background = if (canSend) colors.primary else colors.primary.copy(alpha = 0.35f),
-			border = null,
-			enabled = canSend,
-			onClick = {
-				focusManager.clearFocus()
-				keyboard?.hide()
-				onSend()
-			}
+		if (note != null) {
+			val noteColor = if (permissionNote != null || statusIsError) colors.warning else colors.muted
+			Text(text = note, style = bodyStyle(noteColor))
+		}
+		Row(
+			modifier = Modifier.fillMaxWidth(),
+			horizontalArrangement = Arrangement.spacedBy(8.dp),
+			verticalAlignment = Alignment.Bottom
 		) {
-			SendGlyph(tint = colors.onPrimary)
+			OutlinedTextField(
+				value = draft,
+				onValueChange = onDraftChange,
+				modifier = Modifier.weight(1f),
+				textStyle = bodyStyle(colors.text),
+				placeholder = { Text(text = "Your answer", style = bodyStyle(colors.muted)) },
+				minLines = 1,
+				maxLines = 5,
+				shape = RoundedCornerShape(24.dp),
+				colors = OutlinedTextFieldDefaults.colors(
+					focusedTextColor = colors.text,
+					unfocusedTextColor = colors.text,
+					focusedBorderColor = colors.primary,
+					unfocusedBorderColor = colors.border,
+					cursorColor = colors.primary,
+					focusedContainerColor = colors.card,
+					unfocusedContainerColor = colors.card
+				)
+			)
+			ComposerIcon(
+				description = if (isListening) "Stop and write the answer" else "Speak your answer",
+				background = if (isListening) colors.warning else colors.card,
+				border = if (isListening) null else colors.border,
+				enabled = canDictate,
+				onClick = {
+					if (isListening) {
+						onFinishDictation()
+						return@ComposerIcon
+					}
+					val allowed = ContextCompat.checkSelfPermission(
+						context,
+						Manifest.permission.RECORD_AUDIO
+					) == PackageManager.PERMISSION_GRANTED
+					if (allowed) onBeginDictation() else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+				}
+			) {
+				MicGlyph(
+					tint = when {
+						isListening -> colors.onPrimary
+						canDictate -> colors.text
+						else -> colors.muted
+					}
+				)
+			}
+			ComposerIcon(
+				description = "Send",
+				background = if (canSend) colors.primary else colors.primary.copy(alpha = 0.35f),
+				border = null,
+				enabled = canSend,
+				onClick = {
+					focusManager.clearFocus()
+					keyboard?.hide()
+					onSend()
+				}
+			) {
+				SendGlyph(tint = colors.onPrimary)
+			}
 		}
 	}
 }
@@ -656,6 +737,41 @@ private fun SendGlyph(tint: Color) {
 			close()
 		}
 		drawPath(path, tint)
+	}
+}
+
+@Composable
+private fun MicGlyph(tint: Color) {
+	Canvas(modifier = Modifier.size(22.dp)) {
+		drawRoundRect(
+			color = tint,
+			topLeft = Offset(size.width * 0.34f, size.height * 0.06f),
+			size = Size(size.width * 0.32f, size.height * 0.48f),
+			cornerRadius = CornerRadius(size.width * 0.16f, size.width * 0.16f)
+		)
+		drawArc(
+			color = tint,
+			startAngle = 0f,
+			sweepAngle = 180f,
+			useCenter = false,
+			topLeft = Offset(size.width * 0.18f, size.height * 0.28f),
+			size = Size(size.width * 0.64f, size.height * 0.42f),
+			style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
+		)
+		drawLine(
+			color = tint,
+			start = Offset(size.width * 0.50f, size.height * 0.70f),
+			end = Offset(size.width * 0.50f, size.height * 0.86f),
+			strokeWidth = 1.8.dp.toPx(),
+			cap = StrokeCap.Round
+		)
+		drawLine(
+			color = tint,
+			start = Offset(size.width * 0.34f, size.height * 0.86f),
+			end = Offset(size.width * 0.66f, size.height * 0.86f),
+			strokeWidth = 1.8.dp.toPx(),
+			cap = StrokeCap.Round
+		)
 	}
 }
 
@@ -944,6 +1060,8 @@ private fun SessionLightPreview() {
 			state = previewSession().copy(isWaiting = true),
 			onDraftChange = {},
 			onSend = {},
+			onBeginDictation = {},
+			onFinishDictation = {},
 			onRetry = {},
 			onRestart = {}
 		)
@@ -958,6 +1076,8 @@ private fun SessionDarkPreview() {
 			state = previewSession().copy(isWaiting = true),
 			onDraftChange = {},
 			onSend = {},
+			onBeginDictation = {},
+			onFinishDictation = {},
 			onRetry = {},
 			onRestart = {}
 		)

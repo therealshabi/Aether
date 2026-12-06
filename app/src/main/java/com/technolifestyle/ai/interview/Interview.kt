@@ -37,6 +37,21 @@ fun modelFor(topic: String, level: String): GenerativeModel =
 			systemInstruction = content { text(interviewer(topic, level)) },
 		)
 
+fun speechModel(): GenerativeModel =
+	Firebase.ai(backend = GenerativeBackend.googleAI())
+		.generativeModel(
+			modelName = "gemini-3.5-flash-lite",
+			systemInstruction = content { text(speechInstruction) },
+		)
+
+private val speechInstruction = """
+	You convert a spoken Android interview answer into written text.
+	Write only what the person meant to say.
+	Fix misheard Android words when the sound is close, such as Compose, coroutine, ViewModel, remember, and StateFlow.
+	Fix grammar. Keep their point.
+	Do not answer the question, add facts, or add a label.
+""".trimIndent()
+
 private fun interviewer(topic: String, level: String) = """
     You are a senior Android interviewer: calm, fair, hard to fool.
     Topic: $topic. Level: $level.

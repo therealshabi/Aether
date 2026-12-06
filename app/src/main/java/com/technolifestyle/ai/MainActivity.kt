@@ -135,6 +135,8 @@ class MainActivity : ComponentActivity() {
 										onStart = interviewViewModel::start,
 										onDraftChange = interviewViewModel::onDraftChange,
 										onSubmit = interviewViewModel::submit,
+										onBeginDictation = interviewViewModel::beginDictation,
+										onFinishDictation = interviewViewModel::finishDictation,
 										onRetry = interviewViewModel::retry,
 										onNewInterview = {
 											askToResume = false
