@@ -59,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.geometry.CornerRadius
@@ -71,6 +72,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.withFrameMillis
@@ -794,15 +796,20 @@ private fun ScorecardScreen(
 			.padding(16.dp),
 		verticalArrangement = Arrangement.spacedBy(12.dp)
 	) {
-		ScorecardBody(
-			state = state,
-			modifier = Modifier.drawWithContent {
-				scorecardLayer.record(size = size.toIntSize()) {
-					this@drawWithContent.drawContent()
-				}
-				drawLayer(scorecardLayer)
-			}
-		)
+		Box(Modifier.fillMaxWidth()) {
+			ScorecardBody(
+				state = state,
+				trim = true,
+				modifier = Modifier
+					.clearAndSetSemantics { }
+					.drawWithContent {
+						scorecardLayer.record(size = size.toIntSize()) {
+							this@drawWithContent.drawContent()
+						}
+					}
+			)
+			ScorecardBody(state = state, trim = false)
+		}
 		shareError?.let { message ->
 			Text(text = message, style = bodyStyle(colors.warning))
 		}
@@ -846,23 +853,31 @@ private fun ScorecardScreen(
 @Composable
 private fun ScorecardBody(
 	state: InterviewUiState,
+	trim: Boolean,
 	modifier: Modifier = Modifier
 ) {
 	val colors = LocalNotebook.current
+	val bodyLines = if (trim) 5 else Int.MAX_VALUE
 	Column(
 		modifier = modifier
 			.fillMaxWidth()
-			.background(colors.background),
+			.background(colors.background)
+			.padding(if (trim) 16.dp else 0.dp),
 		verticalArrangement = Arrangement.spacedBy(12.dp)
 	) {
 		if (state.hasVerdict) {
-			val animated = remember { Animatable(0f) }
-			LaunchedEffect(state.score) {
-				animated.snapTo(0f)
-				animated.animateTo(state.score.toFloat(), tween(durationMillis = 900))
+			val animated = remember(trim) { Animatable(if (trim) state.score.toFloat() else 0f) }
+			LaunchedEffect(state.score, trim) {
+				if (trim) {
+					animated.snapTo(state.score.toFloat())
+				} else {
+					animated.snapTo(0f)
+					animated.animateTo(state.score.toFloat(), tween(durationMillis = 900))
+				}
 			}
+			val shownScore = if (trim) state.score else animated.value.roundToInt()
 			Text(
-				text = "${animated.value.roundToInt()}/10",
+				text = "$shownScore/10",
 				style = TextStyle(
 					fontSize = 72.sp,
 					lineHeight = 76.sp,
@@ -870,14 +885,19 @@ private fun ScorecardBody(
 					color = colors.primary
 				)
 			)
-			NoteCard(title = "Strongest answer", body = state.strongest, titleColor = colors.primary)
-			NoteCard(title = "Weakest answer", body = state.weakest, titleColor = colors.warning)
-			NoteCard(title = "Study next", body = state.studyNext, titleColor = colors.accent)
+			NoteCard(title = "Strongest answer", body = state.strongest, titleColor = colors.primary, maxLines = bodyLines)
+			NoteCard(title = "Weakest answer", body = state.weakest, titleColor = colors.warning, maxLines = bodyLines)
+			NoteCard(title = "Study next", body = state.studyNext, titleColor = colors.accent, maxLines = bodyLines)
 		} else {
-			Text(text = state.fullReply, style = bodyStyle(colors.text))
+			Text(
+				text = state.fullReply,
+				style = bodyStyle(colors.text),
+				maxLines = bodyLines,
+				overflow = TextOverflow.Ellipsis
+			)
 		}
 		Text(text = state.tokenLabel, style = bodyStyle(colors.muted))
-		ComparisonCard(state)
+		ComparisonCard(state, maxLines = bodyLines)
 		Text(
 			text = "Interviewed by my own AI app · #31DaysOfAndroidAI",
 			modifier = Modifier.fillMaxWidth(),
@@ -943,7 +963,8 @@ private suspend fun shareScorecard(
 private fun NoteCard(
 	title: String,
 	body: String,
-	titleColor: Color
+	titleColor: Color,
+	maxLines: Int = Int.MAX_VALUE
 ) {
 	val colors = LocalNotebook.current
 	Surface(
@@ -958,13 +979,21 @@ private fun NoteCard(
 			verticalArrangement = Arrangement.spacedBy(8.dp)
 		) {
 			Text(text = title, style = bodyStyle(titleColor).copy(fontWeight = FontWeight.SemiBold))
-			Text(text = body, style = bodyStyle(colors.text))
+			Text(
+				text = body,
+				style = bodyStyle(colors.text),
+				maxLines = maxLines,
+				overflow = TextOverflow.Ellipsis
+			)
 		}
 	}
 }
 
 @Composable
-private fun ComparisonCard(state: InterviewUiState) {
+private fun ComparisonCard(
+	state: InterviewUiState,
+	maxLines: Int = Int.MAX_VALUE
+) {
 	val colors = LocalNotebook.current
 	Surface(
 		modifier = Modifier.fillMaxWidth(),
@@ -983,12 +1012,14 @@ private fun ComparisonCard(state: InterviewUiState) {
 				title = "Full memory",
 				usage = state.fullMemoryTokens,
 				body = state.fullReply,
+				maxLines = maxLines,
 				modifier = Modifier.weight(1f)
 			)
 			MemoryColumn(
 				title = "Last 3 turns",
 				usage = state.recentTokens,
 				body = state.shortReply,
+				maxLines = maxLines,
 				modifier = Modifier.weight(1f)
 			)
 		}
@@ -1000,6 +1031,7 @@ private fun MemoryColumn(
 	title: String,
 	usage: String,
 	body: String,
+	maxLines: Int = Int.MAX_VALUE,
 	modifier: Modifier = Modifier
 ) {
 	val colors = LocalNotebook.current
@@ -1008,7 +1040,12 @@ private fun MemoryColumn(
 		if (usage.isNotBlank()) {
 			Text(text = usage, style = bodyStyle(colors.text).copy(fontWeight = FontWeight.SemiBold))
 		}
-		Text(text = body, style = bodyStyle(colors.text))
+		Text(
+			text = body,
+			style = bodyStyle(colors.text),
+			maxLines = maxLines,
+			overflow = TextOverflow.Ellipsis
+		)
 	}
 }
 
