@@ -34,7 +34,8 @@ enum class AppDestination {
 	Home,
 	Chat,
 	Sampling,
-	Roast
+	Roast,
+	Interview
 }
 
 data class HomeTool(
@@ -58,6 +59,11 @@ val HomeTools = listOf(
 		destination = AppDestination.Roast,
 		title = "Roast",
 		detail = "Paste Kotlin and get a score, a roast, and a fix."
+	),
+	HomeTool(
+		destination = AppDestination.Interview,
+		title = "Mock Interviewer",
+		detail = "Practice a short Android interview and read the scorecard."
 	)
 )
 

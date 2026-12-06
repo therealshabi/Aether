@@ -9,6 +9,7 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -24,6 +25,9 @@ import androidx.compose.ui.unit.dp
 import com.technolifestyle.ai.chat.AIViewModel
 import com.technolifestyle.ai.chat.PromptScreen
 import com.technolifestyle.ai.home.AppDestination
+import com.technolifestyle.ai.interview.InterviewRoute
+import com.technolifestyle.ai.interview.InterviewStep
+import com.technolifestyle.ai.interview.InterviewViewModel
 import com.technolifestyle.ai.home.DestinationBar
 import com.technolifestyle.ai.home.HomeScreen
 import com.technolifestyle.ai.home.HomeTools
@@ -38,6 +42,7 @@ class MainActivity : ComponentActivity() {
 	private val viewModel: AIViewModel by viewModels()
 	private val samplingViewModel: SamplingPlaygroundViewModel by viewModels()
 	private val roastViewModel: RoastViewModel by viewModels()
+	private val interviewViewModel: InterviewViewModel by viewModels()
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
@@ -52,9 +57,19 @@ class MainActivity : ComponentActivity() {
 				val uiState by viewModel.uiState.collectAsState()
 				val samplingState by samplingViewModel.uiState.collectAsState()
 				val roastState by roastViewModel.uiState.collectAsState()
+				val interviewState by interviewViewModel.uiState.collectAsState()
 				var destinationName by rememberSaveable { mutableStateOf(AppDestination.Home.name) }
+				var askToResume by rememberSaveable { mutableStateOf(false) }
 				val destination = AppDestination.valueOf(destinationName)
-				val openHome = { destinationName = AppDestination.Home.name }
+				val openHome = {
+					askToResume = false
+					destinationName = AppDestination.Home.name
+				}
+				val openDestination = { next: AppDestination ->
+					askToResume = next == AppDestination.Interview &&
+						interviewState.step != InterviewStep.Setup
+					destinationName = next.name
+				}
 
 				BackHandler(enabled = destination != AppDestination.Home, onBack = openHome)
 
@@ -62,12 +77,17 @@ class MainActivity : ComponentActivity() {
 					modifier = Modifier.fillMaxSize(),
 					contentWindowInsets = WindowInsets.safeDrawing
 				) { innerPadding ->
-					Column(modifier = Modifier.padding(innerPadding)) {
+					Column(
+						modifier = Modifier
+							.fillMaxSize()
+							.padding(innerPadding)
+							.consumeWindowInsets(innerPadding)
+					) {
 						when (destination) {
 							AppDestination.Home -> HomeScreen(
 								isDarkTheme = isDarkTheme,
 								onToggleTheme = { darkThemeOverride = !isDarkTheme },
-								onOpen = { destinationName = it.name },
+								onOpen = openDestination,
 								modifier = Modifier.weight(1f)
 							)
 
@@ -104,6 +124,24 @@ class MainActivity : ComponentActivity() {
 										onCodeChange = roastViewModel::onCodeChange,
 										onStyleChange = roastViewModel::onStyleChange,
 										onRoast = roastViewModel::roast,
+										modifier = Modifier.weight(1f)
+									)
+
+									AppDestination.Interview -> InterviewRoute(
+										uiState = interviewState,
+										isDarkTheme = isDarkTheme,
+										onTopic = interviewViewModel::onTopic,
+										onLevel = interviewViewModel::onLevel,
+										onStart = interviewViewModel::start,
+										onDraftChange = interviewViewModel::onDraftChange,
+										onSubmit = interviewViewModel::submit,
+										onRetry = interviewViewModel::retry,
+										onNewInterview = {
+											askToResume = false
+											interviewViewModel.newInterview()
+										},
+										showResumeChoice = askToResume,
+										onResume = { askToResume = false },
 										modifier = Modifier.weight(1f)
 									)
 
