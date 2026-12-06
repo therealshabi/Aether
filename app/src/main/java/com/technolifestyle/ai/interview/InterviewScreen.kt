@@ -64,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -326,10 +327,15 @@ private fun SessionScreen(
 			.fillMaxSize()
 			.background(colors.background)
 	) {
+		val transcript = rememberScrollState()
+		LaunchedEffect(state.messages.size, state.isWaiting) {
+			withFrameMillis { }
+			transcript.scrollTo(transcript.maxValue)
+		}
 		Column(
 			modifier = Modifier
 				.weight(1f)
-				.verticalScroll(rememberScrollState())
+				.verticalScroll(transcript)
 				.padding(16.dp),
 			verticalArrangement = Arrangement.spacedBy(12.dp)
 		) {

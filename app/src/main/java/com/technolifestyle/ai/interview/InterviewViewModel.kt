@@ -55,7 +55,17 @@ class InterviewViewModel : ViewModel() {
 		val answer = state.draft.trim()
 		if (answer.isEmpty() || state.isWaiting || state.step != InterviewStep.Session) return
 		val number = completedAnswers + 1
-		_uiState.update { it.copy(draft = "", isWaiting = true, errorMessage = null) }
+		_uiState.update { current ->
+			val shown = current.messages
+			val pending = shown.lastOrNull()?.speaker == Speaker.Me
+			val transcript = if (pending) shown.dropLast(1) else shown
+			current.copy(
+				draft = "",
+				isWaiting = true,
+				errorMessage = null,
+				messages = transcript + InterviewMessage(Speaker.Me, answer)
+			)
+		}
 		if (number < 5) {
 			askAnswer(session, number, answer)
 		} else {
@@ -126,9 +136,9 @@ class InterviewViewModel : ViewModel() {
 						errorMessage = null,
 						draft = "",
 						questionNumber = number + 1,
-						messages = it.messages + listOf(
-							InterviewMessage(Speaker.Me, answer),
-							InterviewMessage(Speaker.Interviewer, reply.text.orEmpty())
+						messages = it.messages + InterviewMessage(
+							Speaker.Interviewer,
+							reply.text.orEmpty()
 						)
 					)
 				}
@@ -167,7 +177,6 @@ class InterviewViewModel : ViewModel() {
 							isWaiting = false,
 							errorMessage = null,
 							draft = "",
-							messages = it.messages + InterviewMessage(Speaker.Me, answer),
 							hasVerdict = verdict != null,
 							score = verdict?.score ?: 0,
 							strongest = verdict?.strongest.orEmpty(),
