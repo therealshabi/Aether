@@ -35,7 +35,8 @@ enum class AppDestination {
 	Chat,
 	Sampling,
 	Roast,
-	Interview
+	Interview,
+	Quiz
 }
 
 data class HomeTool(
@@ -64,6 +65,11 @@ val HomeTools = listOf(
 		destination = AppDestination.Interview,
 		title = "Mock Interviewer",
 		detail = "Practice a short Android interview and read the scorecard."
+	),
+	HomeTool(
+		destination = AppDestination.Quiz,
+		title = "Seat 7",
+		detail = "Ten questions, two floors you keep, seven crore at the top."
 	)
 )
 
@@ -116,23 +122,31 @@ fun HomeScreen(
 fun DestinationBar(
 	title: String,
 	onBack: () -> Unit,
-	modifier: Modifier = Modifier
+	modifier: Modifier = Modifier,
+	action: (@Composable () -> Unit)? = null
 ) {
 	val aiColors = LocalAiColors.current
 	Row(
-		modifier = modifier
-			.clip(RoundedCornerShape(12.dp))
-			.clickable(role = Role.Button, onClick = onBack)
-			.padding(vertical = 8.dp),
-		verticalAlignment = Alignment.CenterVertically,
-		horizontalArrangement = Arrangement.spacedBy(8.dp)
+		modifier = modifier,
+		verticalAlignment = Alignment.CenterVertically
 	) {
-		BackChevron(tint = aiColors.accent, modifier = Modifier.size(16.dp))
-		Text(
-			text = title,
-			style = MaterialTheme.typography.titleMedium,
-			fontWeight = FontWeight.SemiBold
-		)
+		Row(
+			modifier = Modifier
+				.weight(1f)
+				.clip(RoundedCornerShape(12.dp))
+				.clickable(role = Role.Button, onClick = onBack)
+				.padding(vertical = 8.dp),
+			verticalAlignment = Alignment.CenterVertically,
+			horizontalArrangement = Arrangement.spacedBy(8.dp)
+		) {
+			BackChevron(tint = aiColors.accent, modifier = Modifier.size(16.dp))
+			Text(
+				text = title,
+				style = MaterialTheme.typography.titleMedium,
+				fontWeight = FontWeight.SemiBold
+			)
+		}
+		action?.invoke()
 	}
 }
 

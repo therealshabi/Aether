@@ -31,6 +31,9 @@ import com.technolifestyle.ai.interview.InterviewViewModel
 import com.technolifestyle.ai.home.DestinationBar
 import com.technolifestyle.ai.home.HomeScreen
 import com.technolifestyle.ai.home.HomeTools
+import com.technolifestyle.ai.quiz.HowToPlayButton
+import com.technolifestyle.ai.quiz.QuizRoute
+import com.technolifestyle.ai.quiz.QuizViewModel
 import com.technolifestyle.ai.roast.RoastScreen
 import com.technolifestyle.ai.roast.RoastViewModel
 import com.technolifestyle.ai.sampling.SamplingPlaygroundScreen
@@ -43,6 +46,7 @@ class MainActivity : ComponentActivity() {
 	private val samplingViewModel: SamplingPlaygroundViewModel by viewModels()
 	private val roastViewModel: RoastViewModel by viewModels()
 	private val interviewViewModel: InterviewViewModel by viewModels()
+	private val quizViewModel: QuizViewModel by viewModels()
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
@@ -58,6 +62,7 @@ class MainActivity : ComponentActivity() {
 				val samplingState by samplingViewModel.uiState.collectAsState()
 				val roastState by roastViewModel.uiState.collectAsState()
 				val interviewState by interviewViewModel.uiState.collectAsState()
+				val quizState by quizViewModel.uiState.collectAsState()
 				var destinationName by rememberSaveable { mutableStateOf(AppDestination.Home.name) }
 				var askToResume by rememberSaveable { mutableStateOf(false) }
 				val destination = AppDestination.valueOf(destinationName)
@@ -94,7 +99,12 @@ class MainActivity : ComponentActivity() {
 							else -> ToolScreen(
 								title = HomeTools.first { it.destination == destination }.title,
 								onBack = openHome,
-								modifier = Modifier.weight(1f)
+								modifier = Modifier.weight(1f),
+								action = if (destination == AppDestination.Quiz) {
+									{ HowToPlayButton() }
+								} else {
+									null
+								}
 							) {
 								when (destination) {
 									AppDestination.Chat -> PromptScreen(
@@ -147,6 +157,28 @@ class MainActivity : ComponentActivity() {
 										modifier = Modifier.weight(1f)
 									)
 
+									AppDestination.Quiz -> QuizRoute(
+										uiState = quizState,
+										isDarkTheme = isDarkTheme,
+										onTopic = quizViewModel::onTopic,
+										onCustomTopic = quizViewModel::onCustomTopic,
+										onNotes = quizViewModel::onNotes,
+										studyTopic = interviewState.studyNext.trim(),
+										onStudy = { quizViewModel.start(interviewState.studyNext, useNotes = false) },
+										onStart = {
+											val topic = quizState.customTopic.trim().ifEmpty { quizState.selectedTopic }
+											quizViewModel.start(topic)
+										},
+										onPick = quizViewModel::answer,
+										onFifty = quizViewModel::useFifty,
+										onAsk = quizViewModel::askAi,
+										onDip = quizViewModel::useDip,
+										onReport = quizViewModel::report,
+										onContinue = quizViewModel::continueGame,
+										onPlayAgain = quizViewModel::playAgain,
+										modifier = Modifier.weight(1f)
+									)
+
 									AppDestination.Home -> Unit
 								}
 							}
@@ -163,13 +195,15 @@ private fun ToolScreen(
 	title: String,
 	onBack: () -> Unit,
 	modifier: Modifier = Modifier,
+	action: (@Composable () -> Unit)? = null,
 	content: @Composable () -> Unit
 ) {
 	Column(modifier = modifier) {
 		DestinationBar(
 			title = title,
 			onBack = onBack,
-			modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp)
+			modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 8.dp),
+			action = action
 		)
 		content()
 	}
