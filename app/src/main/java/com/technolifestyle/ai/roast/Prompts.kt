@@ -1,10 +1,8 @@
 package com.technolifestyle.ai.roast
 
-import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
-import com.google.firebase.ai.ai
-import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.content
+import com.technolifestyle.ai.safeModel
 
 class Prompts {
 	
@@ -52,10 +50,9 @@ class Prompts {
 			Style.EXAMPLES -> persona + "\n\n" + examples
 		}
 		
-		return Firebase.ai(backend = GenerativeBackend.googleAI())
-			.generativeModel(
-				modelName = "gemini-3.5-flash-lite",
-				systemInstruction = instruction?.let { content { text(it) } },
-			)
+		return safeModel(
+			name = "gemini-3.5-flash-lite",
+			systemInstruction = instruction?.let { content { text(it) } },
+		)
 	}
 }

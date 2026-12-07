@@ -85,6 +85,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
 import com.technolifestyle.ai.R
+import com.technolifestyle.ai.ui.AiErrorCard
 import com.technolifestyle.ai.ui.theme.LocalAiColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -373,11 +374,17 @@ private fun TopicScreen(
 				)
 			}
 			state.loadError?.let { message ->
-				Text(text = message, style = bodyStyle(colors.wrong))
+				AiErrorCard(
+					message = message,
+					onRetry = onStart,
+					showRetry = state.loadCanRetry,
+					enabled = !state.isWriting
+				)
 			}
 		}
 		Button(
 			onClick = onStart,
+			enabled = !state.isWriting,
 			modifier = Modifier
 				.fillMaxWidth()
 				.height(48.dp),
@@ -611,6 +618,16 @@ private fun QuestionScreen(
 		}
 		if (state.askingHint && !answered) {
 			Text(text = "Asking…", style = bodyStyle(colors.muted))
+		}
+		if (!answered) {
+			state.loadError?.let { message ->
+				AiErrorCard(
+					message = message,
+					onRetry = onAsk,
+					showRetry = state.loadCanRetry,
+					enabled = !state.askingHint
+				)
+			}
 		}
 		if (answered) {
 			Text(

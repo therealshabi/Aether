@@ -1,12 +1,10 @@
 package com.technolifestyle.ai.interview
 
-import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
-import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
 import com.google.firebase.ai.type.GenerateContentResponse
-import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.content
+import com.technolifestyle.ai.safeModel
 import java.util.Locale
 
 enum class Memory { FULL, LAST_3 }
@@ -30,19 +28,15 @@ class Interview(private val model: GenerativeModel) {
 	}
 }
 
-fun modelFor(topic: String, level: String): GenerativeModel =
-	Firebase.ai(backend = GenerativeBackend.googleAI())
-		.generativeModel(
-			modelName = "gemini-3.5-flash-lite",
-			systemInstruction = content { text(interviewer(topic, level)) },
-		)
+fun modelFor(topic: String, level: String): GenerativeModel = safeModel(
+	name = "gemini-3.5-flash-lite",
+	systemInstruction = content { text(interviewer(topic, level)) },
+)
 
-fun speechModel(): GenerativeModel =
-	Firebase.ai(backend = GenerativeBackend.googleAI())
-		.generativeModel(
-			modelName = "gemini-3.5-flash-lite",
-			systemInstruction = content { text(speechInstruction) },
-		)
+fun speechModel(): GenerativeModel = safeModel(
+	name = "gemini-3.5-flash-lite",
+	systemInstruction = content { text(speechInstruction) },
+)
 
 private val speechInstruction = """
 	You convert a spoken Android interview answer into written text.

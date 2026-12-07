@@ -3,6 +3,9 @@ package com.technolifestyle.ai.interview
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.ai.type.content
+import com.technolifestyle.ai.offlineMessage
+import com.technolifestyle.ai.toAiError
+import com.technolifestyle.ai.withRetry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -12,6 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.time.Duration.Companion.milliseconds
 
 class InterviewViewModel : ViewModel() {
 	private val _uiState = MutableStateFlow(freshInterview())
@@ -44,6 +48,11 @@ class InterviewViewModel : ViewModel() {
 
 	fun start() {
 		if (_uiState.value.isWaiting) return
+		offlineMessage()?.let { message ->
+			retryAction = { start() }
+			_uiState.update { it.copy(isWaiting = false, errorMessage = message, errorCanRetry = true) }
+			return
+		}
 		val topic = _uiState.value.selectedTopic
 		val level = _uiState.value.selectedLevel
 		val session = Interview(modelFor(topic, level))
@@ -61,6 +70,11 @@ class InterviewViewModel : ViewModel() {
 		val session = interview ?: return
 		val answer = state.draft.trim()
 		if (answer.isEmpty() || state.isWaiting || state.step != InterviewStep.Session) return
+		offlineMessage()?.let { message ->
+			retryAction = { submit() }
+			_uiState.update { it.copy(isWaiting = false, errorMessage = message, errorCanRetry = true) }
+			return
+		}
 		val number = completedAnswers + 1
 		_uiState.update { current ->
 			val shown = current.messages
@@ -98,7 +112,7 @@ class InterviewViewModel : ViewModel() {
 		_uiState.update { it.copy(isListening = true, dictateError = null) }
 		listenLimit?.cancel()
 		listenLimit = viewModelScope.launch {
-			delay(120_000)
+			delay(120_000.milliseconds)
 			finishDictation()
 		}
 	}
@@ -121,16 +135,23 @@ class InterviewViewModel : ViewModel() {
 			}
 			return
 		}
+		offlineMessage()?.let { message ->
+			_uiState.update { it.copy(isListening = false, isTranscribing = false, dictateError = message) }
+			return
+		}
 		_uiState.update { it.copy(isListening = false, isTranscribing = true, dictateError = null) }
 		transcribeJob?.cancel()
 		transcribeJob = viewModelScope.launch {
 			try {
-				val reply = speech.generateContent(
-					content {
-						inlineData(audio, "audio/wav")
-						text("Transcribe this spoken answer.")
-					}
-				)
+				val reply = withRetry {
+					speech.generateContent(
+						content {
+							inlineData(audio, "audio/wav")
+							text("Transcribe this spoken answer.")
+						}
+					)
+				}
+				
 				val spoken = reply.text.orEmpty().trim().trim('"', '“', '”')
 				if (spoken.isEmpty()) {
 					_uiState.update {
@@ -152,9 +173,9 @@ class InterviewViewModel : ViewModel() {
 				}
 			} catch (error: CancellationException) {
 				throw error
-			} catch (error: Exception) {
+			} catch (error: Throwable) {
 				_uiState.update {
-					it.copy(isTranscribing = false, dictateError = error.interviewFailure())
+					it.copy(isTranscribing = false, dictateError = error.toAiError().message)
 				}
 			}
 		}
@@ -180,7 +201,7 @@ class InterviewViewModel : ViewModel() {
 		request = viewModelScope.launch {
 			val message = "I'm ready. Ask question 1."
 			try {
-				val reply = session.ask(message, Memory.FULL)
+				val reply = withRetry { session.ask(message, Memory.FULL) }
 				session.remember(message, reply)
 				_uiState.update {
 					it.addRequest(reply.usage()).copy(
@@ -195,9 +216,14 @@ class InterviewViewModel : ViewModel() {
 				retryAction = null
 			} catch (error: CancellationException) {
 				throw error
-			} catch (error: Exception) {
+			} catch (error: Throwable) {
 				_uiState.update {
-					it.copy(isWaiting = false, errorMessage = error.interviewFailure())
+					val failure = error.toAiError()
+					it.copy(
+						isWaiting = false,
+						errorMessage = failure.message,
+						errorCanRetry = failure.retry
+					)
 				}
 			}
 		}
@@ -212,7 +238,7 @@ class InterviewViewModel : ViewModel() {
 		val message = "Answer $number of 5: $answer"
 		request = viewModelScope.launch {
 			try {
-				val reply = session.ask(message, Memory.FULL)
+				val reply = withRetry { session.ask(message, Memory.FULL) }
 				session.remember(message, reply)
 				completedAnswers = number
 				_uiState.update {
@@ -230,12 +256,14 @@ class InterviewViewModel : ViewModel() {
 				retryAction = null
 			} catch (error: CancellationException) {
 				throw error
-			} catch (error: Exception) {
+			} catch (error: Throwable) {
+				val failure = error.toAiError()
 				_uiState.update {
 					it.copy(
 						isWaiting = false,
 						draft = answer,
-						errorMessage = error.interviewFailure()
+						errorMessage = failure.message,
+						errorCanRetry = failure.retry
 					)
 				}
 			}
@@ -251,8 +279,8 @@ class InterviewViewModel : ViewModel() {
 		val message = "Answer 5 of 5: $answer"
 		request = viewModelScope.launch {
 			try {
-				val full = session.ask(message, Memory.FULL)
-				val short = session.ask(message, Memory.LAST_3)
+				val full = withRetry { session.ask(message, Memory.FULL) }
+				val short = withRetry { session.ask(message, Memory.LAST_3) }
 				val verdict = parseVerdict(full.text.orEmpty())
 				_uiState.update {
 					it.addRequest(full.usage())
@@ -276,12 +304,14 @@ class InterviewViewModel : ViewModel() {
 				retryAction = null
 			} catch (error: CancellationException) {
 				throw error
-			} catch (error: Exception) {
+			} catch (error: Throwable) {
+				val failure = error.toAiError()
 				_uiState.update {
 					it.copy(
 						isWaiting = false,
 						draft = answer,
-						errorMessage = error.interviewFailure()
+						errorMessage = failure.message,
+						errorCanRetry = failure.retry
 					)
 				}
 			}
@@ -298,6 +328,3 @@ class InterviewViewModel : ViewModel() {
 
 private fun inputTokenLabel(input: Int): String =
 	"%,d input tokens".format(Locale.US, input)
-
-private fun Exception.interviewFailure(): String =
-	localizedMessage?.takeIf { it.isNotBlank() } ?: "The interview failed."

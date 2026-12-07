@@ -75,6 +75,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.technolifestyle.ai.ui.theme.AITheme
+import com.technolifestyle.ai.ui.AiErrorCard
 import com.technolifestyle.ai.ui.theme.LocalAiColors
 import java.util.Locale
 import kotlin.math.cos
@@ -165,7 +166,11 @@ fun PromptScreen(
 							items = uiState.turns,
 							key = { it.id }
 						) { turn ->
-							ChatTurnItem(turn = turn)
+							ChatTurnItem(
+								turn = turn,
+								onRetry = { onSendClick(turn.prompt) },
+								retryEnabled = !uiState.isGenerating
+							)
 						}
 					}
 				}
@@ -516,13 +521,13 @@ private fun WelcomeHero(
 }
 
 @Composable
-private fun ChatTurnItem(turn: ChatTurn) {
+private fun ChatTurnItem(turn: ChatTurn, onRetry: () -> Unit, retryEnabled: Boolean) {
 	Column(
 		modifier = Modifier.fillMaxWidth(),
 		verticalArrangement = Arrangement.spacedBy(10.dp)
 	) {
 		UserPromptBubble(prompt = turn.prompt)
-		AetherResponseCard(turn = turn)
+		AetherResponseCard(turn = turn, onRetry = onRetry, retryEnabled = retryEnabled)
 	}
 }
 
@@ -557,7 +562,7 @@ private fun UserPromptBubble(prompt: String) {
 }
 
 @Composable
-private fun AetherResponseCard(turn: ChatTurn) {
+private fun AetherResponseCard(turn: ChatTurn, onRetry: () -> Unit, retryEnabled: Boolean) {
 	val aiColors = LocalAiColors.current
 	val clipboard = LocalClipboard.current
 	val coroutineScope = rememberCoroutineScope()
@@ -686,13 +691,12 @@ private fun AetherResponseCard(turn: ChatTurn) {
 				}
 
 				turn.errorMessage != null -> {
-					SelectionContainer {
-						Text(
-							text = turn.errorMessage,
-							style = MaterialTheme.typography.bodyMedium,
-							color = MaterialTheme.colorScheme.onErrorContainer
-						)
-					}
+					AiErrorCard(
+						message = turn.errorMessage,
+						onRetry = onRetry,
+						showRetry = turn.errorCanRetry,
+						enabled = retryEnabled
+					)
 				}
 
 				turn.reply != null -> {

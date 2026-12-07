@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import com.technolifestyle.ai.ui.AiErrorCard
 import com.technolifestyle.ai.ui.theme.LocalAiColors
 import java.io.File
 import java.io.FileOutputStream
@@ -238,7 +239,15 @@ fun RoastScreen(
 			}
 		}
 
-		listOfNotNull(uiState.errorMessage, shareError).forEach { message ->
+		uiState.errorMessage?.let { message ->
+			AiErrorCard(
+				message = message,
+				onRetry = onRoast,
+				showRetry = uiState.errorCanRetry,
+				enabled = !uiState.isRoasting
+			)
+		}
+		shareError?.let { message ->
 			Text(
 				text = message,
 				style = MaterialTheme.typography.bodyMedium,

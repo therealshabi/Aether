@@ -3,6 +3,9 @@ package com.technolifestyle.ai.roast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.ai.GenerativeModel
+import com.technolifestyle.ai.offlineMessage
+import com.technolifestyle.ai.streamRetry
+import com.technolifestyle.ai.toAiError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,7 +21,8 @@ data class RoastUiState(
 	val reply: String = "",
 	val parsed: ParsedRoast = ParsedRoast(),
 	val isRoasting: Boolean = false,
-	val errorMessage: String? = null
+	val errorMessage: String? = null,
+	val errorCanRetry: Boolean = true
 )
 
 class RoastViewModel : ViewModel() {
@@ -42,8 +46,19 @@ class RoastViewModel : ViewModel() {
 
 	fun roast() {
 		val state = _uiState.value
-		val code = state.code.trim()
+		val code = state.code.trim().ifEmpty { state.submittedCode.trim() }
 		if (code.isEmpty() || state.isRoasting) return
+		offlineMessage()?.let { message ->
+			_uiState.update {
+				it.copy(
+					isRoasting = false,
+					errorMessage = message,
+					errorCanRetry = true,
+					submittedCode = code
+				)
+			}
+			return
+		}
 
 		_uiState.update {
 			it.copy(
@@ -58,21 +73,21 @@ class RoastViewModel : ViewModel() {
 		roastJob = viewModelScope.launch {
 			val buffer = StringBuilder()
 			try {
-				models.getValue(state.style).generateContentStream(code).collect { chunk ->
-					buffer.append(chunk.text.orEmpty())
-					val reply = buffer.toString()
-					_uiState.update {
-						it.copy(reply = reply, parsed = parseRoast(reply))
+				streamRetry(hasText = { buffer.isNotEmpty() }) {
+					models.getValue(state.style).generateContentStream(code).collect { chunk ->
+						buffer.append(chunk.text.orEmpty())
+						val reply = buffer.toString()
+						_uiState.update {
+							it.copy(reply = reply, parsed = parseRoast(reply), errorMessage = null)
+						}
 					}
 				}
 			} catch (e: CancellationException) {
 				throw e
-			} catch (e: Exception) {
+			} catch (e: Throwable) {
+				val failure = e.toAiError()
 				_uiState.update {
-					it.copy(
-						errorMessage = e.localizedMessage
-							?: "Something went wrong while roasting this code."
-					)
+					it.copy(errorMessage = failure.message, errorCanRetry = failure.retry)
 				}
 			} finally {
 				_uiState.update { it.copy(isRoasting = false) }

@@ -2,6 +2,9 @@ package com.technolifestyle.ai.quiz
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import com.technolifestyle.ai.offlineMessage
+import com.technolifestyle.ai.toAiError
+import com.technolifestyle.ai.withRetry
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -81,6 +84,10 @@ class QuizViewModel(app: Application) : AndroidViewModel(app) {
 			else -> topic.trim()
 		}
 		if (chosen.isEmpty() || _uiState.value.isWriting) return
+		offlineMessage()?.let { message ->
+			_uiState.update { it.copy(isWriting = false, loadError = message, loadCanRetry = true) }
+			return
+		}
 		writing?.cancel()
 		clock?.cancel()
 		_uiState.update {
@@ -96,14 +103,23 @@ class QuizViewModel(app: Application) : AndroidViewModel(app) {
 				newGame(chosen, notes)
 			} catch (error: CancellationException) {
 				throw error
-			} catch (_: Exception) {
-				null
+			} catch (error: Throwable) {
+				_uiState.update {
+					val failure = error.toAiError()
+					it.copy(
+						isWriting = false,
+						loadError = failure.message,
+						loadCanRetry = failure.retry
+					)
+				}
+				return@launch
 			}
 			_uiState.update { current ->
 				if (questions == null) {
 					current.copy(
 						isWriting = false,
-						loadError = "Those questions didn't pass our checks. Try again."
+						loadError = "Those questions didn't pass our checks. Try again.",
+						loadCanRetry = true
 					)
 				} else {
 					current.copy(
@@ -147,7 +163,7 @@ class QuizViewModel(app: Application) : AndroidViewModel(app) {
 			_uiState.update { it.copy(dipMiss = index) }
 			return
 		}
-		_uiState.update { it.copy(pickedIndex = index) }
+		_uiState.update { it.copy(pickedIndex = index, loadError = null) }
 		clock?.cancel()
 	}
 
@@ -162,13 +178,17 @@ class QuizViewModel(app: Application) : AndroidViewModel(app) {
 		val state = _uiState.value
 		val question = state.questions.getOrNull(state.questionIndex) ?: return
 		if (state.usedAsk || state.askingHint || state.pickedIndex != null || state.dipMiss != null) return
-		_uiState.update { it.copy(askingHint = true, hint = null) }
+		offlineMessage()?.let { message ->
+			_uiState.update { it.copy(askingHint = false, loadError = message, loadCanRetry = true) }
+			return
+		}
+		_uiState.update { it.copy(askingHint = true, hint = null, loadError = null) }
 		hintRequest?.cancel()
 		hintRequest = viewModelScope.launch {
 			try {
-				val reply = hintModel.generateContent(
-					hintPrompt(state.topic, question, state.notes)
-				)
+				val reply = withRetry {
+					hintModel.generateContent(hintPrompt(state.topic, question, state.notes))
+				}
 				val spoken = reply.text.orEmpty().trim().lineSequence().firstOrNull().orEmpty()
 				val answerText = question.options[question.answer]
 				val letter = ('A' + question.answer).toString()
@@ -193,9 +213,14 @@ class QuizViewModel(app: Application) : AndroidViewModel(app) {
 				}
 			} catch (error: CancellationException) {
 				throw error
-			} catch (_: Exception) {
+			} catch (error: Throwable) {
 				_uiState.update {
-					it.copy(askingHint = false, hint = "The hint didn't come through. Try again.")
+					val failure = error.toAiError()
+					it.copy(
+						askingHint = false,
+						loadError = failure.message,
+						loadCanRetry = failure.retry
+					)
 				}
 			}
 		}

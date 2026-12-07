@@ -1,8 +1,7 @@
 package com.technolifestyle.ai.quiz
 
-import com.google.firebase.Firebase
-import com.google.firebase.ai.ai
-import com.google.firebase.ai.type.GenerativeBackend
+import com.technolifestyle.ai.safeModel
+import com.technolifestyle.ai.withRetry
 import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
@@ -62,7 +61,7 @@ suspend fun newGame(topic: String, notes: String = ""): List<Question>? {
 		""".trimIndent()
 	}
 	repeat(2) {
-		val json = quizModel.generateContent(request).text.orEmpty()
+		val json = withRetry { quizModel.generateContent(request).text.orEmpty() }
 		val all = runCatching { parseQuiz(json) }.getOrDefault(emptyList())
 		val good = all.filter { it.isValid() }
 		println("Valid: ${good.size} of ${all.size}")
@@ -140,20 +139,18 @@ val quizMaster = """
     - If the topic is unsafe or makes no sense, use "General knowledge".
 """.trimIndent()
 
-val quizModel = Firebase.ai(backend = GenerativeBackend.googleAI())
-	.generativeModel(
-		modelName = "gemini-3.5-flash-lite",
-		systemInstruction = content { text(quizMaster) },
-		generationConfig = generationConfig {
-			responseMimeType = "application/json"
-			responseSchema = quizSchema
-		},
-	)
+val quizModel = safeModel(
+	name = "gemini-3.5-flash-lite",
+	systemInstruction = content { text(quizMaster) },
+	generationConfig = generationConfig {
+		responseMimeType = "application/json"
+		responseSchema = quizSchema
+	},
+)
 
-val hintModel = Firebase.ai(backend = GenerativeBackend.googleAI())
-	.generativeModel(
-		modelName = "gemini-3.5-flash-lite",
-		systemInstruction = content {
-			text("Give a one-line hint. Do not name or quote the correct answer.")
-		},
-	)
+val hintModel = safeModel(
+	name = "gemini-3.5-flash-lite",
+	systemInstruction = content {
+		text("Give a one-line hint. Do not name or quote the correct answer.")
+	},
+)

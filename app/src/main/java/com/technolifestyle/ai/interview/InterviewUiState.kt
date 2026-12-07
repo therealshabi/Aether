@@ -40,6 +40,7 @@ data class InterviewUiState(
 	val total: Usage = Usage(0, 0),
 	val requestSizes: List<Int> = emptyList(),
 	val errorMessage: String? = null,
+	val errorCanRetry: Boolean = true,
 	val hasVerdict: Boolean = false
 )
 

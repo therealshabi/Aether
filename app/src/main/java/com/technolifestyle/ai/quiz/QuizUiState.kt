@@ -14,6 +14,7 @@ data class QuizUiState(
 	val notes: String,
 	val isWriting: Boolean,
 	val loadError: String?,
+	val loadCanRetry: Boolean = true,
 	val questionIndex: Int,
 	val secondsLeft: Int,
 	val timedOut: Boolean,

@@ -7,7 +7,10 @@ import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
+import com.google.firebase.ai.type.RequestOptions
 import com.google.firebase.ai.type.content
+import com.technolifestyle.ai.toAiError
+import com.technolifestyle.ai.withRetry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -69,7 +72,8 @@ data class ChatTurn(
 	val timeToFirstToken: Duration? = null,
 	val totalTime: Duration? = null,
 	val isLoading: Boolean = false,
-	val errorMessage: String? = null
+	val errorMessage: String? = null,
+	val errorCanRetry: Boolean = true
 )
 
 data class AiUiState(
@@ -145,36 +149,41 @@ class AIViewModel : ViewModel() {
 			
 			try {
 				val model = getGenerativeModel(activeModelOption, activeLanguage)
-				val tokenCount = model.countTokens(currentPrompt).totalTokens
-				updateTurn(turnId) { it.copy(promptTokens = tokenCount) }
-
-				val start = TimeSource.Monotonic.markNow()
-				streamStart = start
-
 				var replyText = ""
 				var responseTokens: Int? = null
-				model.generateContentStream(currentPrompt).collect { chunkedResponse ->
-					if (ttft == null) ttft = start.elapsedNow()
-					replyText += chunkedResponse.text.orEmpty()
+				withRetry {
+					replyText = ""
+					responseTokens = null
+					ttft = null
+					val tokenCount = model.countTokens(currentPrompt).totalTokens
+					updateTurn(turnId) { it.copy(promptTokens = tokenCount, reply = null, errorMessage = null) }
 
-					chunkedResponse.usageMetadata?.candidatesTokenCount
-						?.takeIf { it > 0 }
-						?.let { responseTokens = it }
+					val start = TimeSource.Monotonic.markNow()
+					streamStart = start
 
-					if (replyText.isNotBlank()) {
-						updateTurn(turnId) {
-							it.copy(
-								isLoading = false,
-								reply = replyText,
-								responseTokens = responseTokens,
-								timeToFirstToken = ttft,
-								errorMessage = null
-							)
+					model.generateContentStream(currentPrompt).collect { chunkedResponse ->
+						if (ttft == null) ttft = start.elapsedNow()
+						replyText += chunkedResponse.text.orEmpty()
+
+						chunkedResponse.usageMetadata?.candidatesTokenCount
+							?.takeIf { it > 0 }
+							?.let { responseTokens = it }
+
+						if (replyText.isNotBlank()) {
+							updateTurn(turnId) {
+								it.copy(
+									isLoading = false,
+									reply = replyText,
+									responseTokens = responseTokens,
+									timeToFirstToken = ttft,
+									errorMessage = null
+								)
+							}
 						}
 					}
 				}
 
-				val total = start.elapsedNow()
+				val total = streamStart?.elapsedNow()
 				Log.d("AetherStream", "ttft=$ttft total=$total")
 
 				val finalReply = replyText.trim().takeIf { it.isNotEmpty() }
@@ -212,12 +221,13 @@ class AIViewModel : ViewModel() {
 					)
 				}
 				throw e
-			} catch (e: Exception) {
+			} catch (e: Throwable) {
+				val failure = e.toAiError()
 				updateTurn(turnId) {
 					it.copy(
 						isLoading = false,
-						errorMessage = e.localizedMessage
-							?: "Something went wrong while generating a response."
+						errorMessage = failure.message,
+						errorCanRetry = failure.retry
 					)
 				}
 			} finally {
@@ -248,8 +258,10 @@ class AIViewModel : ViewModel() {
 		
 		val created = firebaseAi.generativeModel(
 			modelName = modelOption.modelId,
-			systemInstruction = instruction
+			systemInstruction = instruction,
+			requestOptions = RequestOptions(timeoutInMillis = 30_000),
 		)
+		
 		cachedKey = key
 		cachedModel = created
 		return created

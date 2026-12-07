@@ -82,6 +82,7 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.platform.LocalContext
+import com.technolifestyle.ai.ui.AiErrorCard
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalGraphicsContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -266,9 +267,18 @@ private fun SetupScreen(
 				selected = state.selectedLevel,
 				onSelect = onLevel
 			)
+			state.errorMessage?.let { message ->
+				AiErrorCard(
+					message = message,
+					onRetry = onStart,
+					showRetry = state.errorCanRetry,
+					enabled = !state.isWaiting
+				)
+			}
 		}
 		Button(
 			onClick = onStart,
+			enabled = !state.isWaiting,
 			modifier = Modifier
 				.fillMaxWidth()
 				.padding(16.dp)
@@ -386,24 +396,13 @@ private fun SessionScreen(
 			}
 		}
 		state.errorMessage?.let { message ->
-			Column(
-				modifier = Modifier.padding(horizontal = 16.dp),
-				verticalArrangement = Arrangement.spacedBy(12.dp)
-			) {
-				Text(text = message, style = bodyStyle(colors.warning))
-				if (!state.isWaiting) {
-					OutlinedButton(
-						onClick = onRetry,
-						modifier = Modifier
-							.fillMaxWidth()
-							.height(48.dp),
-						shape = CardShape,
-						border = BorderStroke(1.dp, colors.border)
-					) {
-						Text(text = "Retry", style = bodyStyle(colors.text))
-					}
-				}
-			}
+			AiErrorCard(
+				message = message,
+				onRetry = onRetry,
+				showRetry = state.errorCanRetry,
+				enabled = !state.isWaiting,
+				modifier = Modifier.padding(horizontal = 16.dp)
+			)
 		}
 		AnswerBar(
 			draft = state.draft,
