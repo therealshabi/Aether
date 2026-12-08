@@ -124,44 +124,76 @@ class AIViewModel : ViewModel() {
 		val currentState = _uiState.value
 		val currentPrompt = (overridePrompt ?: currentState.prompt).trim()
 		if (currentPrompt.isEmpty() || currentState.isGenerating) return
-		
-		val activeModelOption = currentState.selectedModel
-		val activeLanguage = currentState.selectedLanguage
-		val turnId = nextTurnId++
+		startTurn(
+			turnId = nextTurnId++,
+			prompt = currentPrompt,
+			append = true,
+			clearComposer = overridePrompt == null,
+			modelOption = currentState.selectedModel,
+			language = currentState.selectedLanguage
+		)
+	}
+
+	fun retryTurn(turnId: Long) {
+		val currentState = _uiState.value
+		val turn = currentState.turns.find { it.id == turnId } ?: return
+		if (turn.prompt.isBlank() || currentState.isGenerating) return
+		startTurn(
+			turnId = turn.id,
+			prompt = turn.prompt,
+			append = false,
+			clearComposer = false,
+			modelOption = currentState.selectedModel,
+			language = currentState.selectedLanguage
+		)
+	}
+
+	private fun startTurn(
+		turnId: Long,
+		prompt: String,
+		append: Boolean,
+		clearComposer: Boolean,
+		modelOption: AiModelOption,
+		language: QueryLanguage
+	) {
 		val pendingTurn = ChatTurn(
 			id = turnId,
-			prompt = currentPrompt,
-			modelLabel = activeModelOption.shortName,
+			prompt = prompt,
+			modelLabel = modelOption.shortName,
 			isLoading = true
 		)
-		
 		_uiState.update { state ->
+			val turns = if (append) {
+				state.turns + pendingTurn
+			} else {
+				state.turns.map { if (it.id == turnId) pendingTurn else it }
+			}
 			state.copy(
-				prompt = if (overridePrompt == null) "" else state.prompt,
-				turns = state.turns + pendingTurn,
+				prompt = if (clearComposer) "" else state.prompt,
+				turns = turns,
 				isGenerating = true
 			)
 		}
-		
+
 		streamJob = viewModelScope.launch {
 			var ttft: Duration? = null
 			var streamStart: TimeMark? = null
 			
 			try {
-				val model = getGenerativeModel(activeModelOption, activeLanguage)
+				val model = getGenerativeModel(modelOption, language)
 				var replyText = ""
 				var responseTokens: Int? = null
 				withRetry {
 					replyText = ""
 					responseTokens = null
 					ttft = null
-					val tokenCount = model.countTokens(currentPrompt).totalTokens
+					val tokenCount = model.countTokens(prompt).totalTokens
 					updateTurn(turnId) { it.copy(promptTokens = tokenCount, reply = null, errorMessage = null) }
 
 					val start = TimeSource.Monotonic.markNow()
 					streamStart = start
 
-					model.generateContentStream(currentPrompt).collect { chunkedResponse ->
+					model.generateContentStream(prompt).collect { chunkedResponse ->
 						if (ttft == null) ttft = start.elapsedNow()
 						replyText += chunkedResponse.text.orEmpty()
 

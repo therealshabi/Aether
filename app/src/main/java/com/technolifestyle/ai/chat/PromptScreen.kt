@@ -100,6 +100,7 @@ fun PromptScreen(
 	onLanguageSelect: (QueryLanguage) -> Unit,
 	onPromptChange: (String) -> Unit,
 	onSendClick: (String?) -> Unit,
+	onRetryTurn: (Long) -> Unit,
 	onCancel: () -> Unit,
 	onClearChat: () -> Unit,
 	modifier: Modifier = Modifier,
@@ -168,7 +169,7 @@ fun PromptScreen(
 						) { turn ->
 							ChatTurnItem(
 								turn = turn,
-								onRetry = { onSendClick(turn.prompt) },
+								onRetry = { onRetryTurn(turn.id) },
 								retryEnabled = !uiState.isGenerating
 							)
 						}
@@ -1248,6 +1249,7 @@ private fun PromptScreenDarkChatPreview() {
 			onLanguageSelect = {},
 			onPromptChange = {},
 			onSendClick = {},
+			onRetryTurn = {},
 			onCancel = {},
 			onClearChat = {}
 		)
@@ -1277,6 +1279,7 @@ private fun PromptScreenLightChatPreview() {
 			onLanguageSelect = {},
 			onPromptChange = {},
 			onSendClick = {},
+			onRetryTurn = {},
 			onCancel = {},
 			onClearChat = {}
 		)
@@ -1295,6 +1298,7 @@ private fun PromptScreenWelcomeDarkPreview() {
 			onLanguageSelect = {},
 			onPromptChange = {},
 			onSendClick = {},
+			onRetryTurn = {},
 			onCancel = {},
 			onClearChat = {}
 		)
@@ -1321,6 +1325,7 @@ private fun PromptScreenErrorDarkPreview() {
 			onLanguageSelect = {},
 			onPromptChange = {},
 			onSendClick = {},
+			onRetryTurn = {},
 			onCancel = {},
 			onClearChat = {}
 		)

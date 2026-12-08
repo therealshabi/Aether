@@ -115,6 +115,7 @@ class MainActivity : ComponentActivity() {
 										onLanguageSelect = viewModel::onLanguageSelect,
 										onPromptChange = viewModel::onPromptChange,
 										onSendClick = viewModel::sendPrompt,
+										onRetryTurn = viewModel::retryTurn,
 										onCancel = viewModel::cancelStreaming,
 										onClearChat = viewModel::clearConversation,
 										modifier = Modifier.weight(1f)
