@@ -2,6 +2,7 @@
 agp = "9.5.3"
 coreKtx = "1.10.1"
 firebaseBom = "35.2.0"
+genaiCommon = "1.0.0"
 genaiSummarization = "1.0.0-beta1"
 junit = "4.13.2"
 junitVersion = "1.1.5"
@@ -20,6 +21,7 @@ firebase-ai = { module = "com.google.firebase:firebase-ai" }
 firebase-appcheck-debug = { module = "com.google.firebase:firebase-appcheck-debug" }
 firebase-appcheck-playintegrity = { module = "com.google.firebase:firebase-appcheck-playintegrity" }
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebaseBom" }
+genai-common = { module = "com.google.mlkit:genai-common", version.ref = "genaiCommon" }
 genai-summarization = { module = "com.google.mlkit:genai-summarization", version.ref = "genaiSummarization" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }

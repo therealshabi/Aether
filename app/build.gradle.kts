@@ -62,6 +62,7 @@ dependencies {
 	debugImplementation(libs.firebase.appcheck.debug)
 	releaseImplementation(libs.firebase.appcheck.playintegrity)
 	
+	implementation(libs.genai.common)
 	implementation(libs.genai.summarization)
 	implementation(libs.kotlinx.coroutines.guava)
 }
