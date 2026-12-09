@@ -13,7 +13,7 @@ android {
 	
 	defaultConfig {
 		applicationId = "com.technolifestyle.ai"
-		minSdk = 24
+		minSdk = 26
 		targetSdk = 37
 		versionCode = 1
 		versionName = "1.0"
@@ -61,4 +61,7 @@ dependencies {
 	implementation(libs.firebase.ai)
 	debugImplementation(libs.firebase.appcheck.debug)
 	releaseImplementation(libs.firebase.appcheck.playintegrity)
+	
+	implementation(libs.genai.summarization)
+	implementation(libs.kotlinx.coroutines.guava)
 }
