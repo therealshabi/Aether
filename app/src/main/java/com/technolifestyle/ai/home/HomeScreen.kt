@@ -37,7 +37,8 @@ enum class AppDestination {
 	Roast,
 	Interview,
 	Quiz,
-	Device
+	Device,
+	Summary
 }
 
 data class HomeTool(
@@ -76,6 +77,11 @@ val HomeTools = listOf(
 		destination = AppDestination.Device,
 		title = "Can my phone run AI?",
 		detail = "Gemini Nano, free memory, and which local models fit."
+	),
+	HomeTool(
+		destination = AppDestination.Summary,
+		title = "Offline summariser",
+		detail = "Summarise on this phone, and use the cloud only when Nano cannot."
 	)
 )
 

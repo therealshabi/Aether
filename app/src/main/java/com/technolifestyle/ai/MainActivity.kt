@@ -39,6 +39,8 @@ import com.technolifestyle.ai.quiz.QuizViewModel
 import com.technolifestyle.ai.roast.RoastScreen
 import com.technolifestyle.ai.roast.RoastViewModel
 import com.technolifestyle.ai.sampling.SamplingPlaygroundScreen
+import com.technolifestyle.ai.summary.SummaryScreen
+import com.technolifestyle.ai.summary.SummaryViewModel
 import com.technolifestyle.ai.sampling.SamplingPlaygroundViewModel
 import com.technolifestyle.ai.ui.theme.AITheme
 
@@ -50,6 +52,7 @@ class MainActivity : ComponentActivity() {
 	private val interviewViewModel: InterviewViewModel by viewModels()
 	private val quizViewModel: QuizViewModel by viewModels()
 	private val deviceViewModel: DeviceViewModel by viewModels()
+	private val summaryViewModel: SummaryViewModel by viewModels()
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
@@ -67,6 +70,7 @@ class MainActivity : ComponentActivity() {
 				val interviewState by interviewViewModel.uiState.collectAsState()
 				val quizState by quizViewModel.uiState.collectAsState()
 				val deviceState by deviceViewModel.uiState.collectAsState()
+				val summaryState by summaryViewModel.uiState.collectAsState()
 				var destinationName by rememberSaveable { mutableStateOf(AppDestination.Home.name) }
 				var askToResume by rememberSaveable { mutableStateOf(false) }
 				val destination = AppDestination.valueOf(destinationName)
@@ -186,6 +190,15 @@ class MainActivity : ComponentActivity() {
 
 									AppDestination.Device -> DeviceScreen(
 										state = deviceState,
+										modifier = Modifier.weight(1f)
+									)
+
+									AppDestination.Summary -> SummaryScreen(
+										state = summaryState,
+										onArticleChange = summaryViewModel::onArticleChange,
+										onCloudAllowed = summaryViewModel::onCloudAllowed,
+										onSummarise = summaryViewModel::summarise,
+										onCancel = summaryViewModel::cancel,
 										modifier = Modifier.weight(1f)
 									)
 
