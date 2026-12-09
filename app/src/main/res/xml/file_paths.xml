@@ -3,4 +3,5 @@
 	<cache-path name="roasts" path="roasts/" />
 	<cache-path name="interviews" path="interviews/" />
 	<cache-path name="quizzes" path="quizzes/" />
+	<cache-path name="devices" path="devices/" />
 </paths>

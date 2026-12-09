@@ -23,6 +23,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.technolifestyle.ai.chat.AIViewModel
+import com.technolifestyle.ai.device.DeviceScreen
+import com.technolifestyle.ai.device.DeviceViewModel
 import com.technolifestyle.ai.chat.PromptScreen
 import com.technolifestyle.ai.home.AppDestination
 import com.technolifestyle.ai.interview.InterviewRoute
@@ -47,6 +49,7 @@ class MainActivity : ComponentActivity() {
 	private val roastViewModel: RoastViewModel by viewModels()
 	private val interviewViewModel: InterviewViewModel by viewModels()
 	private val quizViewModel: QuizViewModel by viewModels()
+	private val deviceViewModel: DeviceViewModel by viewModels()
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
@@ -63,6 +66,7 @@ class MainActivity : ComponentActivity() {
 				val roastState by roastViewModel.uiState.collectAsState()
 				val interviewState by interviewViewModel.uiState.collectAsState()
 				val quizState by quizViewModel.uiState.collectAsState()
+				val deviceState by deviceViewModel.uiState.collectAsState()
 				var destinationName by rememberSaveable { mutableStateOf(AppDestination.Home.name) }
 				var askToResume by rememberSaveable { mutableStateOf(false) }
 				val destination = AppDestination.valueOf(destinationName)
@@ -177,6 +181,11 @@ class MainActivity : ComponentActivity() {
 										onReport = quizViewModel::report,
 										onContinue = quizViewModel::continueGame,
 										onPlayAgain = quizViewModel::playAgain,
+										modifier = Modifier.weight(1f)
+									)
+
+									AppDestination.Device -> DeviceScreen(
+										state = deviceState,
 										modifier = Modifier.weight(1f)
 									)
 

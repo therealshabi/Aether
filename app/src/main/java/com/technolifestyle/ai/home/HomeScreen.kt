@@ -36,7 +36,8 @@ enum class AppDestination {
 	Sampling,
 	Roast,
 	Interview,
-	Quiz
+	Quiz,
+	Device
 }
 
 data class HomeTool(
@@ -70,6 +71,11 @@ val HomeTools = listOf(
 		destination = AppDestination.Quiz,
 		title = "Seat 7",
 		detail = "Ten questions, two floors you keep, seven crore at the top."
+	),
+	HomeTool(
+		destination = AppDestination.Device,
+		title = "Can my phone run AI?",
+		detail = "Gemini Nano, free memory, and which local models fit."
 	)
 )
 
