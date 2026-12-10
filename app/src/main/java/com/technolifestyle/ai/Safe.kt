@@ -32,9 +32,11 @@ fun Throwable.toAiError(): AiError = when {
 		Temporary("No internet. Connect and tap Retry.")
 	
 	this is QuotaExceededException -> Temporary("Too many people are using this right now. Trying again…")
-	this is ServerException ->
-		if (isMissingModel()) Permanent("That model name isn't available.")
-		else Temporary("The AI is busy. Trying again…")
+	this is ServerException -> when {
+		isMissingModel() -> Permanent("That model name isn't available.")
+		isTooLarge() -> Permanent("That article is too long for one cloud request.")
+		else -> Temporary("The AI is busy. Trying again…")
+	}
 	this is RequestTimeoutException -> Temporary("This is taking too long. Check your internet.")
 	this is PromptBlockedException -> Permanent("That request was blocked. Try different words.")
 	this is ResponseStoppedException -> Permanent("The AI stopped before finishing. Try again.")
@@ -49,6 +51,14 @@ private fun Throwable.isMissingModel(): Boolean {
 	return text.contains("not found", ignoreCase = true) ||
 		text.contains("not supported", ignoreCase = true) ||
 		text.contains("invalid model", ignoreCase = true)
+}
+
+private fun Throwable.isTooLarge(): Boolean {
+	val text = message.orEmpty()
+	return text.contains("payload size", ignoreCase = true) ||
+		text.contains("request too large", ignoreCase = true) ||
+		text.contains("too many tokens", ignoreCase = true) ||
+		(text.contains("token", ignoreCase = true) && text.contains("exceed", ignoreCase = true))
 }
 
 suspend fun <T> withRetry(times: Int = 3, block: suspend () -> T): T {

@@ -10,6 +10,8 @@ import com.technolifestyle.ai.NanoSummarizer
 import com.technolifestyle.ai.Route
 import com.technolifestyle.ai.chooseRoute
 import com.technolifestyle.ai.fallbackReason
+import android.util.Log
+import com.google.firebase.ai.type.ServerException
 import com.technolifestyle.ai.summarizeInCloud
 import com.technolifestyle.ai.summarizeWithFallback
 import com.technolifestyle.ai.Permanent
@@ -116,7 +118,9 @@ class SummaryViewModel(app: Application) : AndroidViewModel(app) {
 					summarizeWithFallback(text, nano, _uiState.value.cloudAllowed).collect { event ->
 						when (event) {
 							is Event.Source -> _uiState.update { it.copy(source = event.label) }
-							Event.Reset -> _uiState.update { it.copy(summary = "", firstWordsMs = null) }
+							Event.Reset -> _uiState.update {
+								it.copy(summary = "", firstWordsMs = null)
+							}
 							is Event.Piece -> appendPiece(event.text, started)
 						}
 					}
@@ -159,6 +163,14 @@ class SummaryViewModel(app: Application) : AndroidViewModel(app) {
 			val message = fallbackReason(cause) ?: "Gemini Nano only runs while this screen is open."
 			return Permanent(message)
 		}
+		val server = generateSequence(error) { it.cause }
+			.firstOrNull { it is ServerException }
+			?.message
+			?.lineSequence()
+			?.firstOrNull { it.isNotBlank() }
+			?.take(180)
+		Log.e("AetherSummary", server ?: error.toString(), error)
+		if (!server.isNullOrBlank()) return com.technolifestyle.ai.Temporary(server)
 		return error.toAiError()
 	}
 
