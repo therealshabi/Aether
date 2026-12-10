@@ -65,4 +65,6 @@ dependencies {
 	implementation(libs.genai.common)
 	implementation(libs.genai.summarization)
 	implementation(libs.kotlinx.coroutines.guava)
+	
+	implementation(libs.litertlm.android)
 }
