@@ -38,7 +38,8 @@ enum class AppDestination {
 	Interview,
 	Quiz,
 	Device,
-	Summary
+	Summary,
+	LocalChat
 }
 
 data class HomeTool(
@@ -82,6 +83,11 @@ val HomeTools = listOf(
 		destination = AppDestination.Summary,
 		title = "Offline summariser",
 		detail = "Summarise on this phone, and use the cloud only when Nano cannot."
+	),
+	HomeTool(
+		destination = AppDestination.LocalChat,
+		title = "On-device chat",
+		detail = "Talk to Gemma running on this phone."
 	)
 )
 

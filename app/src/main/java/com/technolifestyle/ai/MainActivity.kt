@@ -27,6 +27,9 @@ import com.technolifestyle.ai.device.DeviceScreen
 import com.technolifestyle.ai.device.DeviceViewModel
 import com.technolifestyle.ai.chat.PromptScreen
 import com.technolifestyle.ai.home.AppDestination
+import com.technolifestyle.ai.localchat.LocalChatScreen
+import com.technolifestyle.ai.localchat.LocalChatViewModel
+import com.technolifestyle.ai.localchat.NewChatButton
 import com.technolifestyle.ai.interview.InterviewRoute
 import com.technolifestyle.ai.interview.InterviewStep
 import com.technolifestyle.ai.interview.InterviewViewModel
@@ -53,6 +56,7 @@ class MainActivity : ComponentActivity() {
 	private val quizViewModel: QuizViewModel by viewModels()
 	private val deviceViewModel: DeviceViewModel by viewModels()
 	private val summaryViewModel: SummaryViewModel by viewModels()
+	private val localChatViewModel: LocalChatViewModel by viewModels()
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
@@ -71,6 +75,7 @@ class MainActivity : ComponentActivity() {
 				val quizState by quizViewModel.uiState.collectAsState()
 				val deviceState by deviceViewModel.uiState.collectAsState()
 				val summaryState by summaryViewModel.uiState.collectAsState()
+				val localChatState by localChatViewModel.uiState.collectAsState()
 				var destinationName by rememberSaveable { mutableStateOf(AppDestination.Home.name) }
 				var askToResume by rememberSaveable { mutableStateOf(false) }
 				val destination = AppDestination.valueOf(destinationName)
@@ -108,10 +113,14 @@ class MainActivity : ComponentActivity() {
 								title = HomeTools.first { it.destination == destination }.title,
 								onBack = openHome,
 								modifier = Modifier.weight(1f),
-								action = if (destination == AppDestination.Quiz) {
-									{ HowToPlayButton() }
-								} else {
-									null
+								action = when (destination) {
+									AppDestination.Quiz -> {
+										{ HowToPlayButton() }
+									}
+									AppDestination.LocalChat -> {
+										{ NewChatButton(onClick = localChatViewModel::newChat) }
+									}
+									else -> null
 								}
 							) {
 								when (destination) {
@@ -190,6 +199,15 @@ class MainActivity : ComponentActivity() {
 
 									AppDestination.Device -> DeviceScreen(
 										state = deviceState,
+										modifier = Modifier.weight(1f)
+									)
+
+									AppDestination.LocalChat -> LocalChatScreen(
+										state = localChatState,
+										onLoad = localChatViewModel::load,
+										onDraft = localChatViewModel::onDraft,
+										onSend = localChatViewModel::send,
+										onStop = localChatViewModel::stop,
 										modifier = Modifier.weight(1f)
 									)
 
