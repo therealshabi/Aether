@@ -27,6 +27,8 @@ import com.technolifestyle.ai.device.DeviceScreen
 import com.technolifestyle.ai.device.DeviceViewModel
 import com.technolifestyle.ai.chat.PromptScreen
 import com.technolifestyle.ai.home.AppDestination
+import com.technolifestyle.ai.bench.BenchScreen
+import com.technolifestyle.ai.bench.BenchViewModel
 import com.technolifestyle.ai.localchat.LocalChatScreen
 import com.technolifestyle.ai.localchat.LocalChatViewModel
 import com.technolifestyle.ai.localchat.NewChatButton
@@ -57,6 +59,7 @@ class MainActivity : ComponentActivity() {
 	private val deviceViewModel: DeviceViewModel by viewModels()
 	private val summaryViewModel: SummaryViewModel by viewModels()
 	private val localChatViewModel: LocalChatViewModel by viewModels()
+	private val benchViewModel: BenchViewModel by viewModels()
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
@@ -76,6 +79,7 @@ class MainActivity : ComponentActivity() {
 				val deviceState by deviceViewModel.uiState.collectAsState()
 				val summaryState by summaryViewModel.uiState.collectAsState()
 				val localChatState by localChatViewModel.uiState.collectAsState()
+				val benchState by benchViewModel.uiState.collectAsState()
 				var destinationName by rememberSaveable { mutableStateOf(AppDestination.Home.name) }
 				var askToResume by rememberSaveable { mutableStateOf(false) }
 				val destination = AppDestination.valueOf(destinationName)
@@ -208,6 +212,13 @@ class MainActivity : ComponentActivity() {
 										onDraft = localChatViewModel::onDraft,
 										onSend = localChatViewModel::send,
 										onStop = localChatViewModel::stop,
+										modifier = Modifier.weight(1f)
+									)
+
+									AppDestination.Bench -> BenchScreen(
+										state = benchState,
+										onChecked = benchViewModel::onChecked,
+										onRun = benchViewModel::run,
 										modifier = Modifier.weight(1f)
 									)
 

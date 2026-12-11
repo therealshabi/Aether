@@ -39,7 +39,8 @@ enum class AppDestination {
 	Quiz,
 	Device,
 	Summary,
-	LocalChat
+	LocalChat,
+	Bench
 }
 
 data class HomeTool(
@@ -88,6 +89,11 @@ val HomeTools = listOf(
 		destination = AppDestination.LocalChat,
 		title = "On-device chat",
 		detail = "Talk to Gemma running on this phone."
+	),
+	HomeTool(
+		destination = AppDestination.Bench,
+		title = "Model bench",
+		detail = "Run the same probes on each local model, one at a time."
 	)
 )
 
