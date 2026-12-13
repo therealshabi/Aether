@@ -5,7 +5,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.technolifestyle.ai.LocalLlm
 import com.technolifestyle.ai.ReplyStats
+import com.technolifestyle.ai.modelFile
 import com.technolifestyle.ai.sendMeasured
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -44,7 +46,8 @@ class LocalChatViewModel(app: Application) : AndroidViewModel(app) {
 	fun load() {
 		val phase = _uiState.value.phase
 		if (phase == LoadPhase.Loading || phase == LoadPhase.Ready) return
-		if (!llm.modelFile.exists()) {
+		val file = fileToLoad()
+		if (!file.exists()) {
 			_uiState.update { it.copy(phase = LoadPhase.Failed, notice = missingFile()) }
 			return
 		}
@@ -52,7 +55,7 @@ class LocalChatViewModel(app: Application) : AndroidViewModel(app) {
 		_uiState.update { it.copy(phase = LoadPhase.Loading, notice = null) }
 		viewModelScope.launch(Dispatchers.IO) {
 			try {
-				val ms = llm.load(llm.modelFile)
+				val ms = llm.load(file)
 				_uiState.update {
 					it.copy(
 						phase = LoadPhase.Ready,
@@ -128,6 +131,11 @@ class LocalChatViewModel(app: Application) : AndroidViewModel(app) {
 			runCatching { llm.newChat() }
 		}
 		_uiState.update { it.copy(messages = emptyList(), streaming = false) }
+	}
+
+	private fun fileToLoad(): File {
+		val downloaded = modelFile(getApplication())
+		return if (downloaded.exists()) downloaded else llm.modelFile
 	}
 
 	private fun missingFile(): String =

@@ -29,6 +29,8 @@ import com.technolifestyle.ai.chat.PromptScreen
 import com.technolifestyle.ai.home.AppDestination
 import com.technolifestyle.ai.bench.BenchScreen
 import com.technolifestyle.ai.bench.BenchViewModel
+import com.technolifestyle.ai.setup.ModelSetupScreen
+import com.technolifestyle.ai.setup.ModelSetupViewModel
 import com.technolifestyle.ai.localchat.LocalChatScreen
 import com.technolifestyle.ai.localchat.LocalChatViewModel
 import com.technolifestyle.ai.localchat.NewChatButton
@@ -60,6 +62,7 @@ class MainActivity : ComponentActivity() {
 	private val summaryViewModel: SummaryViewModel by viewModels()
 	private val localChatViewModel: LocalChatViewModel by viewModels()
 	private val benchViewModel: BenchViewModel by viewModels()
+	private val modelSetupViewModel: ModelSetupViewModel by viewModels()
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
@@ -80,6 +83,7 @@ class MainActivity : ComponentActivity() {
 				val summaryState by summaryViewModel.uiState.collectAsState()
 				val localChatState by localChatViewModel.uiState.collectAsState()
 				val benchState by benchViewModel.uiState.collectAsState()
+				val modelSetupState by modelSetupViewModel.uiState.collectAsState()
 				var destinationName by rememberSaveable { mutableStateOf(AppDestination.Home.name) }
 				var askToResume by rememberSaveable { mutableStateOf(false) }
 				val destination = AppDestination.valueOf(destinationName)
@@ -219,6 +223,18 @@ class MainActivity : ComponentActivity() {
 										state = benchState,
 										onChecked = benchViewModel::onChecked,
 										onRun = benchViewModel::run,
+										modifier = Modifier.weight(1f)
+									)
+
+									AppDestination.ModelSetup -> ModelSetupScreen(
+										state = modelSetupState,
+										onWifiOnly = modelSetupViewModel::onWifiOnly,
+										onDownload = modelSetupViewModel::download,
+										onCancel = modelSetupViewModel::cancel,
+										onStartChat = {
+											localChatViewModel.load()
+											openDestination(AppDestination.LocalChat)
+										},
 										modifier = Modifier.weight(1f)
 									)
 
