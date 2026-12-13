@@ -163,3 +163,14 @@ suspend fun bench(
 		llm.close()
 	}
 }
+
+data class ModelSpec(val url: String, val sha256: String, val sizeBytes: Long, val fileName: String)
+
+val MODEL = ModelSpec(
+	url = "https://huggingface.co/MiCkSoftware/Gemma3-1B-IT-LiteRT/resolve/main/gemma3-1b-it-int4.litertlm",
+	sha256 = "1325ae366d31950f137c9c357b9fa89448b176d76998180c08ceaca78bba98be",
+	sizeBytes = 584417280L,   // yours, from ls -l
+	fileName = "gemma3-1b-it-int4.litertlm",
+)
+
+fun modelFile(context: Context) = File(context.noBackupFilesDir, MODEL.fileName)
