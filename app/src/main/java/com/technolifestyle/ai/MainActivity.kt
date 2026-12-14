@@ -31,6 +31,8 @@ import com.technolifestyle.ai.bench.BenchScreen
 import com.technolifestyle.ai.bench.BenchViewModel
 import com.technolifestyle.ai.setup.ModelSetupScreen
 import com.technolifestyle.ai.setup.ModelSetupViewModel
+import com.technolifestyle.ai.harness.HarnessScreen
+import com.technolifestyle.ai.harness.HarnessViewModel
 import com.technolifestyle.ai.localchat.LocalChatScreen
 import com.technolifestyle.ai.localchat.LocalChatViewModel
 import com.technolifestyle.ai.localchat.NewChatButton
@@ -63,6 +65,7 @@ class MainActivity : ComponentActivity() {
 	private val localChatViewModel: LocalChatViewModel by viewModels()
 	private val benchViewModel: BenchViewModel by viewModels()
 	private val modelSetupViewModel: ModelSetupViewModel by viewModels()
+	private val harnessViewModel: HarnessViewModel by viewModels()
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
@@ -84,6 +87,7 @@ class MainActivity : ComponentActivity() {
 				val localChatState by localChatViewModel.uiState.collectAsState()
 				val benchState by benchViewModel.uiState.collectAsState()
 				val modelSetupState by modelSetupViewModel.uiState.collectAsState()
+				val harnessState by harnessViewModel.uiState.collectAsState()
 				var destinationName by rememberSaveable { mutableStateOf(AppDestination.Home.name) }
 				var askToResume by rememberSaveable { mutableStateOf(false) }
 				val destination = AppDestination.valueOf(destinationName)
@@ -223,6 +227,15 @@ class MainActivity : ComponentActivity() {
 										state = benchState,
 										onChecked = benchViewModel::onChecked,
 										onRun = benchViewModel::run,
+										modifier = Modifier.weight(1f)
+									)
+
+									AppDestination.Harness -> HarnessScreen(
+										state = harnessState,
+										onChecked = harnessViewModel::onChecked,
+										onRuns = harnessViewModel::onRuns,
+										onRun = harnessViewModel::run,
+										onStop = harnessViewModel::stop,
 										modifier = Modifier.weight(1f)
 									)
 

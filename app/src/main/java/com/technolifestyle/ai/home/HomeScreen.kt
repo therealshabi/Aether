@@ -41,7 +41,8 @@ enum class AppDestination {
 	Summary,
 	LocalChat,
 	Bench,
-	ModelSetup
+	ModelSetup,
+	Harness
 }
 
 data class HomeTool(
@@ -100,6 +101,11 @@ val HomeTools = listOf(
 		destination = AppDestination.ModelSetup,
 		title = "Model setup",
 		detail = "Download the on-device model, then start chatting."
+	),
+	HomeTool(
+		destination = AppDestination.Harness,
+		title = "Harness",
+		detail = "Time the same tasks on each engine, on the phone and in the cloud."
 	)
 )
 
