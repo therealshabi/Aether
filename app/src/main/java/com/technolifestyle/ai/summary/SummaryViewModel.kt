@@ -46,7 +46,7 @@ class SummaryViewModel(app: Application) : AndroidViewModel(app) {
 	private val _uiState = MutableStateFlow(SummaryUiState())
 	val uiState: StateFlow<SummaryUiState> = _uiState.asStateFlow()
 	private var job: Job? = null
-
+	
 	init {
 		viewModelScope.launch(Dispatchers.IO) {
 			val ready = try {
@@ -65,15 +65,15 @@ class SummaryViewModel(app: Application) : AndroidViewModel(app) {
 			}
 		}
 	}
-
+	
 	fun onArticleChange(text: String) {
 		_uiState.update { it.copy(article = text, notice = null, noticeCanRetry = false) }
 	}
-
+	
 	fun onCloudAllowed(allowed: Boolean) {
 		_uiState.update { it.copy(cloudAllowed = allowed) }
 	}
-
+	
 	fun summarise() {
 		val state = _uiState.value
 		if (state.running) return
@@ -89,15 +89,16 @@ class SummaryViewModel(app: Application) : AndroidViewModel(app) {
 					doneMs = null
 				)
 			}
+			
 			is Route.Cloud -> runSummary(text, cloudWhy = route.why)
-			Route.OnDevice -> runSummary(text, cloudWhy = null)
+			is Route.Device -> runSummary(text, cloudWhy = null)
 		}
 	}
-
+	
 	fun cancel() {
 		job?.cancel()
 	}
-
+	
 	private fun runSummary(text: String, cloudWhy: String?) {
 		job?.cancel()
 		_uiState.update {
@@ -115,13 +116,26 @@ class SummaryViewModel(app: Application) : AndroidViewModel(app) {
 		job = viewModelScope.launch(Dispatchers.IO) {
 			try {
 				if (cloudWhy == null) {
-					summarizeWithFallback(text, nano, _uiState.value.cloudAllowed).collect { event ->
+					summarizeWithFallback(
+						text,
+						nano,
+						_uiState.value.cloudAllowed
+					).collect { event ->
 						when (event) {
 							is Event.Source -> _uiState.update { it.copy(source = event.label) }
 							Event.Reset -> _uiState.update {
 								it.copy(summary = "", firstWordsMs = null)
 							}
+							
 							is Event.Piece -> appendPiece(event.text, started)
+							is Event.Blocked -> _uiState.update {
+								it.copy(
+									running = false,
+									notice = event.why,
+									noticeCanRetry = false,
+									doneMs = null
+								)
+							}
 						}
 					}
 				} else {
@@ -145,7 +159,7 @@ class SummaryViewModel(app: Application) : AndroidViewModel(app) {
 			}
 		}
 	}
-
+	
 	private fun appendPiece(piece: String, started: Long) {
 		if (piece.isEmpty()) return
 		_uiState.update { state ->
@@ -156,11 +170,12 @@ class SummaryViewModel(app: Application) : AndroidViewModel(app) {
 			)
 		}
 	}
-
+	
 	private fun explained(error: Throwable): com.technolifestyle.ai.AiError {
 		val cause = generateSequence(error) { it.cause }.firstOrNull { it is GenAiException }
 		if (cause is GenAiException) {
-			val message = fallbackReason(cause) ?: "Gemini Nano only runs while this screen is open."
+			val message =
+				fallbackReason(cause) ?: "Gemini Nano only runs while this screen is open."
 			return Permanent(message)
 		}
 		val server = generateSequence(error) { it.cause }
@@ -173,7 +188,7 @@ class SummaryViewModel(app: Application) : AndroidViewModel(app) {
 		if (!server.isNullOrBlank()) return com.technolifestyle.ai.Temporary(server)
 		return error.toAiError()
 	}
-
+	
 	override fun onCleared() {
 		job?.cancel()
 		nano.close()
