@@ -8,12 +8,15 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -33,6 +36,10 @@ import com.technolifestyle.ai.setup.ModelSetupScreen
 import com.technolifestyle.ai.setup.ModelSetupViewModel
 import com.technolifestyle.ai.harness.HarnessScreen
 import com.technolifestyle.ai.harness.HarnessViewModel
+import com.technolifestyle.ai.hybrid.CloudSettingsScreen
+import com.technolifestyle.ai.hybrid.HybridChatScreen
+import com.technolifestyle.ai.hybrid.HybridViewModel
+import com.technolifestyle.ai.hybrid.RouteLogScreen
 import com.technolifestyle.ai.localchat.LocalChatScreen
 import com.technolifestyle.ai.localchat.LocalChatViewModel
 import com.technolifestyle.ai.localchat.NewChatButton
@@ -66,6 +73,17 @@ class MainActivity : ComponentActivity() {
 	private val benchViewModel: BenchViewModel by viewModels()
 	private val modelSetupViewModel: ModelSetupViewModel by viewModels()
 	private val harnessViewModel: HarnessViewModel by viewModels()
+	private val hybridViewModel: HybridViewModel by viewModels()
+
+	override fun onStart() {
+		super.onStart()
+		hybridViewModel.onForeground()
+	}
+
+	override fun onStop() {
+		hybridViewModel.onBackground()
+		super.onStop()
+	}
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
@@ -88,6 +106,7 @@ class MainActivity : ComponentActivity() {
 				val benchState by benchViewModel.uiState.collectAsState()
 				val modelSetupState by modelSetupViewModel.uiState.collectAsState()
 				val harnessState by harnessViewModel.uiState.collectAsState()
+				val hybridState by hybridViewModel.uiState.collectAsState()
 				var destinationName by rememberSaveable { mutableStateOf(AppDestination.Home.name) }
 				var askToResume by rememberSaveable { mutableStateOf(false) }
 				val destination = AppDestination.valueOf(destinationName)
@@ -101,7 +120,14 @@ class MainActivity : ComponentActivity() {
 					destinationName = next.name
 				}
 
-				BackHandler(enabled = destination != AppDestination.Home, onBack = openHome)
+				val back = {
+					if (destination == AppDestination.CloudSettings || destination == AppDestination.RouteLog) {
+						destinationName = AppDestination.Hybrid.name
+					} else {
+						openHome()
+					}
+				}
+				BackHandler(enabled = destination != AppDestination.Home, onBack = back)
 
 				Scaffold(
 					modifier = Modifier.fillMaxSize(),
@@ -122,8 +148,12 @@ class MainActivity : ComponentActivity() {
 							)
 
 							else -> ToolScreen(
-								title = HomeTools.first { it.destination == destination }.title,
-								onBack = openHome,
+								title = when (destination) {
+									AppDestination.CloudSettings -> "Use the cloud"
+									AppDestination.RouteLog -> "Route log"
+									else -> HomeTools.first { it.destination == destination }.title
+								},
+								onBack = back,
 								modifier = Modifier.weight(1f),
 								action = when (destination) {
 									AppDestination.Quiz -> {
@@ -131,6 +161,18 @@ class MainActivity : ComponentActivity() {
 									}
 									AppDestination.LocalChat -> {
 										{ NewChatButton(onClick = localChatViewModel::newChat) }
+									}
+									AppDestination.Hybrid -> {
+										{
+											Row {
+												TextButton(onClick = { openDestination(AppDestination.CloudSettings) }) {
+													Text("Settings")
+												}
+												TextButton(onClick = { openDestination(AppDestination.RouteLog) }) {
+													Text("Log")
+												}
+											}
+										}
 									}
 									else -> null
 								}
@@ -248,6 +290,28 @@ class MainActivity : ComponentActivity() {
 											localChatViewModel.load()
 											openDestination(AppDestination.LocalChat)
 										},
+										modifier = Modifier.weight(1f)
+									)
+
+									AppDestination.Hybrid -> HybridChatScreen(
+										state = hybridState,
+										onKind = hybridViewModel::onKind,
+										onPrompt = hybridViewModel::onPrompt,
+										onPrivate = hybridViewModel::onPrivate,
+										onSend = hybridViewModel::send,
+										onOpenSettings = { openDestination(AppDestination.CloudSettings) },
+										onOpenDownload = { openDestination(AppDestination.ModelSetup) },
+										modifier = Modifier.weight(1f)
+									)
+
+									AppDestination.CloudSettings -> CloudSettingsScreen(
+										policy = hybridState.policy,
+										onPolicy = hybridViewModel::onPolicy,
+										modifier = Modifier.weight(1f)
+									)
+
+									AppDestination.RouteLog -> RouteLogScreen(
+										decisions = hybridState.decisions,
 										modifier = Modifier.weight(1f)
 									)
 

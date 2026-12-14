@@ -42,7 +42,10 @@ enum class AppDestination {
 	LocalChat,
 	Bench,
 	ModelSetup,
-	Harness
+	Harness,
+	Hybrid,
+	CloudSettings,
+	RouteLog
 }
 
 data class HomeTool(
@@ -106,6 +109,11 @@ val HomeTools = listOf(
 		destination = AppDestination.Harness,
 		title = "Harness",
 		detail = "Time the same tasks on each engine, on the phone and in the cloud."
+	),
+	HomeTool(
+		destination = AppDestination.Hybrid,
+		title = "Hybrid chat",
+		detail = "Ask on the phone or in the cloud, based on the task."
 	)
 )
 
